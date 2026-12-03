@@ -1,0 +1,73 @@
+# Daily Clips operational configuration (non-secret).
+# Copy to config/config.yaml (git-ignored) and edit. Relative paths resolve against the repo root.
+# Unknown keys are rejected at startup so typos fail loudly.
+
+app:
+  timezone: America/Los_Angeles
+  bind_host: 127.0.0.1          # keep loopback until HTTPS/reverse proxy is decided (open decision #5/#6)
+  bind_port: 8501
+  data_dir: .runtime/data       # production: C:/DailyClips/Data
+  output_dir: .runtime/output   # production: C:/DailyClips/Output
+  log_dir: .runtime/logs        # production: C:/DailyClips/Logs
+  browser_profile_dir: .runtime/browser-profile  # Milestone 2; production: C:/DailyClips/BrowserProfile
+
+schedule:
+  weekdays_only: true
+  run_time: "06:00"
+
+processing:
+  max_articles_per_run: 75
+  summary_bullets_per_article: 2   # open decision #1: sample doc uses 5
+  max_themes: 5
+  max_bullets_per_theme: 2
+  suspicious_short_body_words: 250
+  duplicate_body_review_threshold: 0.85
+  article_body_retention_days: 30
+  log_retention_days: 90
+  # Deterministic media exclusions (case-insensitive regex). Reviewers can override.
+  excluded_url_patterns:
+    - "/videos?/"
+    - "/podcasts?/"
+    - "/galler(y|ies)/"
+    - "/photos?/"
+    - "/live-?stream"
+  excluded_title_patterns:
+    - "^\\s*(watch|video|listen|podcast|photos|gallery)\\s*[:|-]"
+    - "\\blive ?stream\\b"
+
+ai:
+  mode: manual   # manual | openai | azure_openai (API modes arrive in Milestone 5)
+  prompt_version: v1
+  request_timeout_seconds: 120
+  max_prompt_chars: 30000   # longer prompts are split into "Part 1 of N" for ChatGPT/Copilot
+  chatgpt_url: https://chatgpt.com/
+  copilot_url: https://copilot.microsoft.com/
+
+rss:
+  # custom  = check every source in sources.yaml and build our own RSS bundle (/feeds/bundle.xml)
+  # rss_app = ingest the RSS.app bundle below instead (open decision #2). Same ingest code path.
+  mode: custom
+  bundle_url: ""
+  bundle_window_days: 7
+  fixture_path: fixtures/sample_feed.xml
+  fixture_articles_index: fixtures/articles/index.yaml
+
+collection:
+  # Honest product token; never impersonates a person. Change only if IT requires.
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DailyClips/0.2 (internal media monitoring)"
+  request_timeout_seconds: 25
+  max_items_per_source: 30
+  max_workers: 6
+  respect_robots_txt: true
+  first_run_lookback_hours: 24   # first-ever run (Mondays: back to Friday's run time)
+  # Signed-in Edge profile for paywalled/blocked publishers (see README "Publisher sign-in").
+  # The app stores no passwords; Edge keeps its own session cookies in app.browser_profile_dir.
+  browser_fallback: true
+  browser_headless: true
+  browser_timeout_seconds: 45
+
+outputs:
+  title: Daily Clips
+  include_excerpts: true
+
+sources_file: config/sources.yaml   # falls back to config/sources.example.yaml

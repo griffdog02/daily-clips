@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+build/
+dist/
+
+# Secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+config/*.yaml
+!config/*.example.yaml
+
+# Runtime data: database, generated documents, logs, browser profiles, article bodies
+.runtime/
+*.db
+*.db-journal
+*.sqlite
+*.log
+BrowserProfile/
+Output/
+Logs/
+Data/
+
+# Real sample documents and live article captures never go in Git
+*.docx
+!tests/fixtures/**/*.docx
+captures/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

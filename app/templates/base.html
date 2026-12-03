@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Daily Clips{% endblock %} · Daily Clips</title>
+  <link rel="stylesheet" href="/static/app.css?v={{ app_version }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<header class="topbar">
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">DC</span> Daily Clips</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="/" {% if nav == 'today' %}aria-current="page"{% endif %}>Today</a>
+    <a href="/editions" {% if nav == 'editions' %}aria-current="page"{% endif %}>Past editions</a>
+    <a href="/sources" {% if nav == 'sources' %}aria-current="page"{% endif %}>Sources</a>
+  </nav>
+</header>
+{% if get_config().using_example_config %}
+<div class="banner" role="status">Using the example settings file. Copy <code>config\config.example.yaml</code> to <code>config\config.yaml</code> to customize.</div>
+{% endif %}
+{% block edition_header %}{% endblock %}
+<main class="container">
+  {% if msg %}<div class="toast ok" role="status">{{ msg }}</div>{% endif %}
+  {% if error %}<div class="toast err" role="alert">{{ error }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="footer">Daily Clips {{ app_version }} · runs only on this computer</footer>
+<script src="/static/app.js?v={{ app_version }}" defer></script>
+</body>
+</html>

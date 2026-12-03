@@ -1,0 +1,53 @@
+{# Shared UI pieces #}
+
+{% macro stepper(edition, p, step) -%}
+<div class="edition-bar">
+  <div class="container edition-bar-inner">
+    <div class="edition-title">
+      <span class="eyebrow">Daily Clips</span>
+      <strong>{{ edition.run_date|long_date }}</strong>
+      {% if p.complete %}<span class="pill pill-done">Done</span>{% endif %}
+    </div>
+    <ol class="stepper" aria-label="Steps">
+      {% set s1 = 'done' if p.review_done else ('current' if step == 'review' else 'todo') %}
+      {% set s2 = 'done' if p.summaries_done else ('current' if step == 'summaries' else 'todo') %}
+      {% set s3 = 'done' if p.complete else ('current' if step == 'finish' else 'todo') %}
+      <li class="step {{ s1 }} {% if step == 'review' %}active{% endif %}">
+        <a href="/e/{{ edition.id }}/review" {% if step == 'review' %}aria-current="step"{% endif %}>
+          <span class="dot">{% if s1 == 'done' %}✓{% else %}1{% endif %}</span>
+          <span class="step-text"><b>Review articles</b>
+            <small>{% if p.pending %}{{ p.pending }} to review{% else %}{{ p.included }} included{% endif %}</small></span>
+        </a>
+      </li>
+      <li class="step {{ s2 }} {% if step == 'summaries' %}active{% endif %}">
+        <a href="/e/{{ edition.id }}/summaries" {% if step == 'summaries' %}aria-current="step"{% endif %}>
+          <span class="dot">{% if s2 == 'done' %}✓{% else %}2{% endif %}</span>
+          <span class="step-text"><b>Summaries</b>
+            <small>{% if p.included %}{{ p.summarized }} of {{ p.summarized + p.missing_summary }} done{% else %}after review{% endif %}</small></span>
+        </a>
+      </li>
+      <li class="step {{ s3 }} {% if step == 'finish' %}active{% endif %}">
+        <a href="/e/{{ edition.id }}/finish" {% if step == 'finish' %}aria-current="step"{% endif %}>
+          <span class="dot">{% if s3 == 'done' %}✓{% else %}3{% endif %}</span>
+          <span class="step-text"><b>Create &amp; send</b>
+            <small>{% if p.complete %}done{% elif p.generated and not p.stale %}files ready{% elif p.stale %}needs refresh{% else %}not started{% endif %}</small></span>
+        </a>
+      </li>
+    </ol>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro outlet_badge(name, size='') -%}
+<span class="outlet-badge {{ size }}" style="--c: {{ name|hue }}" aria-hidden="true">{{ name|initials }}</span>
+{%- endmacro %}
+
+{% macro state_pill(a) -%}
+{% set s = a.card_state %}
+<span class="pill pill-{{ s }}">{{ {'pending': 'Needs review', 'included': 'Included', 'excluded': 'Excluded', 'filtered': 'Filtered out'}[s] }}</span>
+{%- endmacro %}
+
+{% macro notes_icon(a) -%}
+{% if a.retrieval_status == 'failed' %}<span class="note-flag bad" title="{{ a.retrieval_error }}">Couldn't load text</span>
+{% elif a.warnings %}<span class="note-flag" title="{{ a.warnings|join(' · ') }}">{{ plural(a.warnings|length, 'note') }}</span>{% endif %}
+{%- endmacro %}

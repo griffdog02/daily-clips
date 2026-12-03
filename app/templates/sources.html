@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_ui.html" import outlet_badge %}
+{% block title %}Sources{% endblock %}
+{% block content %}
+<h1 class="page-title">Sources</h1>
+<p class="muted lead-sm">The {{ rows|length }} approved outlets the app checks. Feed mode: <b>{{ 'Custom bundle (built by this app)' if cfg.rss.mode == 'custom' else 'RSS.app' }}</b>.</p>
+
+<section class="panel">
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Outlet</th><th>Last check</th><th>New today</th><th>How it's checked</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for s, entry, c in rows %}
+    <tr>
+      <td class="nowrap">{{ outlet_badge(s.name, 'sm') }} <b>{{ s.name }}</b>{% if s.requires_auth %} <span class="tag">subscription</span>{% endif %}</td>
+      <td>{% if c %}
+        <span class="status-dot s-{{ c.status }}"></span>{{ {'ok': 'OK', 'no_new': 'OK — nothing new', 'failed': 'Failed', 'blocked': 'Blocked'}[c.status] }}
+        <br><span class="small muted">{{ c.checked_at|local }}</span>
+        {% else %}<span class="muted">Not checked yet</span>{% endif %}</td>
+      <td>{{ c.items_in_window if c else '—' }}</td>
+      <td class="small">{% if entry %}{% if entry.feeds %}RSS feed{% endif %}{% if entry.feeds and entry.listing_pages %} + {% endif %}{% if entry.listing_pages %}section page{% endif %}{% if entry.require_keywords %}<br><span class="muted">keeps items mentioning {{ entry.require_keywords|join(' / ') }}</span>{% endif %}{% if entry.retrieval == 'browser' %}<br><span class="muted">articles need sign-in</span>{% endif %}{% endif %}</td>
+      <td class="small">{% if c and c.status in ('failed', 'blocked') %}<span class="bad-text">{{ check_message(c) }}</span><br><span class="muted tech">{{ c.detail|truncate(160) }}</span>{% elif c %}<span class="muted">{{ c.items_seen }} items seen · {{ c.items_matched }} relevant</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="panel" id="signin">
+  <h2 class="panel-title">Publisher sign-in</h2>
+  <p>Some outlets (The Athletic, Seattle Times, ESPN+) only show full articles to subscribers, and a few block automated requests entirely. Sign in once with the team's subscriptions and the app will use that session to load those articles.</p>
+  <ul class="small">
+    <li>Opens a separate Microsoft Edge window used <b>only</b> by Daily Clips, with a tab for each outlet.</li>
+    <li>Sign in normally (including any MFA codes), then close the window.</li>
+    <li>The app never sees or stores passwords — Edge keeps its own session in the app's private profile folder. Repeat if a site later says you're signed out.</li>
+  </ul>
+  {% if signin %}<p class="small"><span class="status-dot s-ok"></span>Last signed in {{ signin.signed_in_at[:16].replace('T', ' ') }} UTC.</p>
+  {% else %}<p class="small"><span class="status-dot s-blocked"></span>Not signed in yet — paywalled articles will show "couldn't load".</p>{% endif %}
+  <form method="post" action="/sources/signin">
+    <button class="btn btn-primary" type="submit" {% if not playwright or signin_running %}disabled{% endif %}>{{ 'Sign-in window is open…' if signin_running else 'Open sign-in window' }}</button>
+    {% if not playwright %}<span class="small bad-text">Browser support isn't installed — run scripts\install.ps1.</span>{% endif %}
+  </form>
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">Feeds</h2>
+  <p class="small">The app builds its own RSS feed from these sources each run: {% if bundle_exists %}<a href="/feeds/bundle.xml">/feeds/bundle.xml</a>{% else %}<span class="muted">not built yet</span>{% endif %}. Editions are created by reading that feed, exactly as they would read an RSS.app feed.</p>
+  <details class="advanced" {% if test %}open{% endif %}>
+    <summary>Test an RSS.app (or any) feed URL</summary>
+    <p class="small muted">Shows what the app would do with each item. Nothing is saved.</p>
+    <form method="post" action="/sources/test-feed" class="inline-form">
+      <input type="url" name="feed_url" placeholder="https://rss.app/feeds/…" value="{{ test.url if test else '' }}" required>
+      <button class="btn btn-secondary" type="submit">Test feed</button>
+    </form>
+    {% if test %}
+      {% if test.error %}<div class="callout bad">{{ test.error }}</div>
+      {% else %}
+      <p class="small"><b>{{ test.count }}</b> items in the feed{% if test.count > 100 %} (first 100 shown){% endif %}.</p>
+      <div class="table-wrap"><table class="table small">
+        <thead><tr><th>Item</th><th>Mapped outlet</th><th>Result</th></tr></thead>
+        <tbody>{% for r in test.rows %}
+          <tr><td><a href="{{ r.item.link }}" target="_blank" rel="noopener noreferrer">{{ r.item.title|truncate(90) }}</a><br><span class="muted">{{ r.item.published_at or 'no date' }}</span></td>
+          <td>{{ r.source.name if r.source else '—' }}</td>
+          <td>{% if r.rule %}<span class="bad-text">{{ r.rule }}</span>{% else %}<span class="ok-text">Would be imported</span>{% endif %}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% endif %}
+    {% endif %}
+  </details>
+</section>
+{% endblock %}

@@ -1,0 +1,172 @@
+# Approved source set (handoff section 10). Lower priority = listed first in outputs.
+#
+# canonical_domains   matched against article URL hosts; the longest matching domain wins
+#                     (seahawkswire.usatoday.com maps to Seahawks Wire, not USA Today).
+# feeds               native RSS/Atom feeds checked on every run.
+# listing_pages       section pages scanned for article links when no usable feed exists.
+#                     link_pattern is a regex the absolute article URL must match.
+# require_keywords    for league-wide or multi-sport feeds/pages: an item is only kept if one of
+#                     these words appears in its title, summary, or URL (case-insensitive).
+# retrieval           http    = fetch the article page directly (default)
+#                     browser = publisher needs a signed-in browser (planned Playwright/Edge
+#                               retriever); until then the item is kept with a visible failure.
+# republisher_hint    may repost AP copy. A duplicate *signal* for dedupe, never an exclusion.
+# excluded_title_patterns  case-insensitive regex applied to titles for that source only.
+#
+# Verified live 2026-12-02. Sources marked "blocked" refuse automated requests today; they stay
+# configured so source health shows the failure. RSS.app (rss.mode: rss_app) can cover them.
+
+sources:
+  - key: seattle_times
+    name: Seattle Times
+    homepage_url: https://www.seattletimes.com/sports/seahawks/
+    canonical_domains: [seattletimes.com]
+    priority: 1
+    requires_auth: true
+    feeds: [https://www.seattletimes.com/sports/seahawks/feed/]
+
+  - key: the_athletic
+    name: The Athletic
+    homepage_url: https://www.nytimes.com/athletic/nfl/team/seahawks/
+    canonical_domains: [theathletic.com, nytimes.com]
+    priority: 2
+    requires_auth: true
+    feeds: [https://www.nytimes.com/athletic/rss/nfl/seahawks/]
+    require_keywords: [seahawks, seattle]
+    retrieval: browser   # article pages return a JavaScript/subscription wall to plain HTTP
+
+  - key: seattle_sports
+    name: Seattle Sports Station
+    homepage_url: https://sports.mynorthwest.com/nfl/seattle-seahawks
+    canonical_domains: [sports.mynorthwest.com, seattlesports.com, mynorthwest.com]
+    priority: 3
+    republisher_hint: true
+    # blocked: HTTP 403 to automated requests (feed and section page)
+    feeds: [https://www.seattlesports.com/category/nfl/seattle-seahawks/feed/]
+
+  - key: seahawks_com
+    name: Seahawks.com
+    homepage_url: https://www.seahawks.com/
+    canonical_domains: [seahawks.com]
+    priority: 4
+    excluded_title_patterns: ["mailbag", "round ?up"]
+    feeds: [https://www.seahawks.com/rss/news]
+
+  - key: ap_news
+    name: AP News
+    homepage_url: https://apnews.com/hub/seattle-seahawks
+    canonical_domains: [apnews.com]
+    priority: 5
+    # blocked: HTTP 403 to automated requests
+    listing_pages:
+      - url: https://apnews.com/hub/seattle-seahawks
+        link_pattern: '^https://apnews\.com/article/'
+
+  - key: espn
+    name: ESPN
+    homepage_url: https://www.espn.com/nfl/team/_/name/sea/seattle-seahawks
+    canonical_domains: [espn.com]
+    priority: 6
+    requires_auth: true
+    feeds: [https://www.espn.com/espn/rss/nfl/news]
+    listing_pages:
+      - url: https://www.espn.com/nfl/team/_/name/sea/seattle-seahawks
+        link_pattern: '^https://www\.espn\.com/(nfl|espn)/story/_/id/\d+'
+    require_keywords: [seahawks, seattle]
+
+  - key: nbc_sports
+    name: NBC Sports
+    homepage_url: https://www.nbcsports.com/nfl/seattle-seahawks
+    canonical_domains: [nbcsports.com]
+    priority: 7
+    feeds: [https://www.nbcsports.com/profootballtalk.rss]
+    require_keywords: [seahawks, seattle]
+
+  - key: usa_today
+    name: USA Today
+    homepage_url: https://www.usatoday.com/sports/nfl/seattle-seahawks
+    canonical_domains: [usatoday.com]
+    priority: 8
+    republisher_hint: true
+    # blocked: HTTP 402 to automated requests
+    listing_pages:
+      - url: https://www.usatoday.com/sports/nfl/seattle-seahawks
+        link_pattern: '^https://www\.usatoday\.com/story/sports/nfl/'
+
+  - key: seahawks_wire
+    name: Seahawks Wire
+    homepage_url: https://seahawkswire.usatoday.com/
+    canonical_domains: [seahawkswire.usatoday.com]
+    priority: 9
+    # blocked: HTTP 402 to automated requests
+    feeds: [https://seahawkswire.usatoday.com/feed/]
+
+  - key: cbs_sports
+    name: CBS Sports
+    homepage_url: https://www.cbssports.com/nfl/teams/SEA/seattle-seahawks/
+    canonical_domains: [cbssports.com]
+    priority: 10
+    feeds: [https://www.cbssports.com/rss/headlines/nfl/]
+    listing_pages:
+      - url: https://www.cbssports.com/nfl/teams/SEA/seattle-seahawks/
+        link_pattern: '^https://www\.cbssports\.com/nfl/news/'
+    require_keywords: [seahawks, seattle]
+
+  - key: fox_sports
+    name: Fox Sports
+    homepage_url: https://www.foxsports.com/nfl/seattle-seahawks-team
+    canonical_domains: [foxsports.com]
+    priority: 11
+    listing_pages:
+      - url: https://www.foxsports.com/nfl/seattle-seahawks-team
+        link_pattern: '^https://www\.foxsports\.com/(stories|articles)/nfl/'
+    require_keywords: [seahawks, seattle]
+
+  - key: hawk_blogger
+    name: Hawk Blogger
+    homepage_url: https://www.hawkblogger.com/
+    canonical_domains: [hawkblogger.com]
+    priority: 12
+    feeds: [https://blog.hawkblogger.com/feed]
+
+  - key: komo
+    name: KOMO 4
+    homepage_url: https://komonews.com/sports/seahawks
+    canonical_domains: [komonews.com]
+    priority: 13
+    listing_pages:
+      - url: https://komonews.com/sports/seahawks
+        link_pattern: '^https://komonews\.com/sports/seahawks/[a-z0-9-]{12,}$'
+
+  - key: fox13
+    name: FOX 13 Seattle
+    homepage_url: https://www.fox13seattle.com/tag/nfl/seahawks
+    canonical_domains: [fox13seattle.com]
+    priority: 14
+    feeds: ["https://www.fox13seattle.com/rss.xml?tag=seahawks"]
+
+  - key: king5
+    name: KING 5
+    homepage_url: https://www.king5.com/seahawks
+    canonical_domains: [king5.com]
+    priority: 15
+    republisher_hint: true
+    feeds: [https://www.king5.com/feeds/syndication/rss/sports/nfl/seahawks]
+
+  - key: emerald_city_spectrum
+    name: Emerald City Spectrum
+    homepage_url: https://www.emeraldcityspectrum.com/
+    canonical_domains: [emeraldcityspectrum.com]
+    priority: 16
+    # The /seattle-seahawks section URL returns 404; the site-wide feed covers all Seattle sports.
+    feeds: [https://www.emeraldcityspectrum.com/feed/]
+    require_keywords: [seahawks]
+
+  - key: kjr
+    name: KJR / The Gregg Bell Show
+    homepage_url: https://933kjr.iheart.com/featured/the-gregg-bell-show/
+    canonical_domains: [933kjr.iheart.com]
+    priority: 17
+    listing_pages:
+      - url: https://933kjr.iheart.com/featured/the-gregg-bell-show/
+        link_pattern: '^https://933kjr\.iheart\.com/featured/the-gregg-bell-show/content/\d{4}-'

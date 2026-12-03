@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "_ui.html" import stepper, outlet_badge, state_pill %}
+{% block title %}{{ a.title }}{% endblock %}
+{% block body_class %}page-article{% endblock %}
+{% block edition_header %}{{ stepper(edition, p, step) }}{% endblock %}
+{% block content %}
+<div class="article-nav">
+  <a href="/e/{{ edition.id }}/review?tab={{ tab }}#card-{{ a.id }}">← All articles</a>
+  <span class="muted">{% if tab == 'todo' %}{{ p.pending }} left to review{% else %}{{ pos }} of {{ count }}{% endif %}</span>
+  <span class="article-nav-btns">
+    {% if prev_a %}<a class="btn btn-ghost btn-sm" data-key="ArrowLeft" href="/e/{{ edition.id }}/article/{{ prev_a.id }}?tab={{ tab }}">← Previous</a>{% endif %}
+    {% if next_a %}<a class="btn btn-ghost btn-sm" data-key="ArrowRight" href="/e/{{ edition.id }}/article/{{ next_a.id }}?tab={{ tab }}">Next →</a>{% endif %}
+  </span>
+</div>
+
+<div class="article-layout">
+  <article class="reader">
+    <div class="reader-src">{{ outlet_badge(a.outlet, 'lg') }}
+      <div><b>{{ a.outlet }}</b><br><span class="muted">{{ a.published_at|local }} · {{ a.published_at|ago }}</span></div>
+    </div>
+    <h1 class="reader-title">{{ a.title }}</h1>
+    <p class="reader-byline">{% if a.author %}By {{ a.author }}{% else %}<span class="muted">No byline</span>{% endif %}
+      · <a href="{{ a.canonical_url }}" target="_blank" rel="noopener noreferrer">Open original ↗</a></p>
+
+    {% if a.retrieval_status == 'failed' %}
+    <div class="callout bad">
+      <b>We couldn't load this article's text.</b>
+      <p>{{ a.retrieval_error }}</p>
+      <div class="callout-actions">
+        <form method="post" action="/e/{{ edition.id }}/article/{{ a.id }}/retry"><button class="btn btn-secondary btn-sm">Try again</button></form>
+        <a class="btn btn-ghost btn-sm" href="{{ a.canonical_url }}" target="_blank" rel="noopener noreferrer">Read it on the site ↗</a>
+      </div>
+      <p class="small muted">You can still include it and write the summary yourself.</p>
+    </div>
+    {% elif a.retrieval_status in ('skipped', 'pending') %}
+    <div class="callout">This item was filtered out before its text was loaded. If you include it, the app will fetch it.</div>
+    {% endif %}
+
+    {% if a.warnings and a.retrieval_status != 'failed' %}
+    <div class="callout warn"><b>Heads up</b><ul>{% for w in a.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>
+    {% endif %}
+
+    {% if a.body_text %}
+    <div class="reader-body">
+      {% for kind, payload in iter_blocks(a.body_text) %}
+        {% if kind == 'heading' %}<h2>{{ payload }}</h2>
+        {% elif kind == 'quote' %}<blockquote>{{ payload }}</blockquote>
+        {% elif kind == 'list' %}<ul>{% for i in payload %}<li>{{ i }}</li>{% endfor %}</ul>
+        {% else %}<p>{{ payload }}</p>{% endif %}
+      {% endfor %}
+    </div>
+    <p class="small muted reader-foot">{{ '{:,}'.format(a.word_count) }} words · loaded {{ 'via signed-in browser' if a.fetch_method == 'browser' else 'directly' }}</p>
+    {% elif a.subtitle %}
+    <p class="reader-summary">{{ a.subtitle }}</p>
+    {% endif %}
+  </article>
+
+  <aside class="decide-panel" id="decide">
+    <div class="panel sticky">
+      <div class="decide-status"><span class="muted small">Status</span> {{ state_pill(a) }}</div>
+      {% if a.card_state in ('excluded', 'filtered') and a.exclusion_reason %}<p class="small muted">Reason: {{ a.exclusion_reason }}</p>{% endif %}
+      {% if a.include_overridden and a.included %}<p class="small muted">You included this even though it was filtered out automatically.</p>{% endif %}
+
+      <form method="post" action="/e/{{ edition.id }}/article/{{ a.id }}/decide">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <button class="btn btn-include btn-block btn-lg" name="decision" value="include" data-key="i">✓ Include</button>
+      </form>
+
+      <details class="exclude-box" {% if a.card_state == 'excluded' %}open{% endif %}>
+        <summary class="btn btn-exclude btn-block btn-lg" data-key="x">✕ Exclude…</summary>
+        <form method="post" action="/e/{{ edition.id }}/article/{{ a.id }}/decide" class="reasons">
+          <input type="hidden" name="decision" value="exclude"><input type="hidden" name="tab" value="{{ tab }}">
+          <p class="small"><b>Why?</b> (shows in the processing report)</p>
+          {% for r in exclude_reasons %}
+          <label class="radio"><input type="radio" name="reason" value="{{ r }}" {% if loop.first %}checked{% endif %}> {{ r }}</label>
+          {% endfor %}
+          <input type="text" name="other_reason" placeholder="Other reason (optional)" maxlength="200">
+          <button class="btn btn-exclude-solid btn-block" type="submit">Exclude this article</button>
+        </form>
+      </details>
+      <p class="kbd-hint">Keyboard: <kbd>I</kbd> include · <kbd>X</kbd> exclude · <kbd>←</kbd> <kbd>→</kbd> move</p>
+    </div>
+
+    {% if a.included %}
+    <div class="panel" id="summary">
+      <h2 class="panel-title">Summary bullets</h2>
+      <p class="small muted">{{ cfg.bullets_per_article }} short bullets, one per line. Usually filled in on the Summaries step; edit anytime.</p>
+      {% if a.ai_status == 'not_relevant' %}<p class="callout warn small">The AI thinks this may not be relevant: {{ a.relevance_reason }}</p>{% endif %}
+      <form method="post" action="/e/{{ edition.id }}/article/{{ a.id }}/summary">
+        <textarea name="bullets" rows="{{ cfg.bullets_per_article * 2 + 1 }}" placeholder="One bullet per line">{{ a.summary_bullets|join('\n') }}</textarea>
+        <div class="row-between">
+          <span class="small {{ 'ok-text' if a.summary_bullets|length == cfg.bullets_per_article else 'muted' }}">{{ a.summary_bullets|length }} of {{ cfg.bullets_per_article }}</span>
+          <button class="btn btn-secondary btn-sm" type="submit">Save summary</button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+## Stage A - per-article summaries
+
+You are helping the Seattle Seahawks PR team prepare its internal Daily Clips media summary.
+For EACH article below, decide whether it is relevant and summarize it.
+
+Relevant = substantive reporting, commentary, or analysis about the Seattle Seahawks organization,
+current players or coaches, games, opponents, injuries, transactions, roster moves, preparation,
+business developments, or league-wide stories where Seattle is a meaningful part.
+Not relevant = passing mentions, video-only items, podcasts, galleries, live streams, social posts.
+
+For every article return:
+- "articleId": the exact numeric articleId given below (never invent or renumber IDs)
+- "relevant": true or false
+- "reason": one short sentence explaining the relevance decision
+- "bullets": exactly $bullet_count concise, factual, neutral summary bullets (one sentence each, no
+  speculation, no opinions that are not attributed to the article). Use [] only if relevant is false.
+- "excerptCandidates": zero to two impactful quotes copied EXACTLY, character for character, from
+  the article body. Do not paraphrase, trim words from the middle, or fix punctuation. If unsure, use [].
+
+Include every article exactly once.

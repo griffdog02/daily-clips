@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Seahawks Coverage Bundle (FIXTURE)</title>
+    <link>https://rss.app/feeds/fixture</link>
+    <description>Synthetic RSS.app-style bundle for Daily Clips tests. All content is fictional.</description>
+    <item>
+      <title>Seahawks lean on rookie pass rusher as December push begins</title>
+      <link>https://www.seattletimes.com/sports/seahawks/fixture-rookie-pass-rusher-december-push/?utm_source=rss&amp;utm_medium=feed</link>
+      <dc:creator>Jordan Fixture</dc:creator>
+      <description>&lt;p&gt;A fourth-round pick has become a fixture in Seattle's pass-rush rotation.&lt;/p&gt;</description>
+      <pubDate>Tue, 01 Dec 2026 13:05:00 GMT</pubDate>
+      <source url="https://www.seattletimes.com">Seattle Times</source>
+    </item>
+    <item>
+      <title>Seahawks injury report: Starting center limited, cornerback returns</title>
+      <link>https://www.espn.com/nfl/story/_/id/0000001/fixture-seahawks-injury-report</link>
+      <dc:creator>Casey Example</dc:creator>
+      <description>Seattle's practice participation report ahead of the division matchup.</description>
+      <pubDate>Tue, 01 Dec 2026 15:40:00 GMT</pubDate>
+      <source url="https://www.espn.com">ESPN</source>
+    </item>
+    <item>
+      <title>Mailbag: Answering your questions about the playoff picture</title>
+      <link>https://www.seahawks.com/news/fixture-mailbag-playoff-picture</link>
+      <dc:creator>Team Staff</dc:creator>
+      <description>Fan questions answered.</description>
+      <pubDate>Tue, 01 Dec 2026 16:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>WATCH: Highlights from Wednesday's walkthrough</title>
+      <link>https://www.seahawks.com/video/fixture-walkthrough-highlights</link>
+      <description>Video highlights.</description>
+      <pubDate>Tue, 01 Dec 2026 17:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Hot takes: Ten reasons the Seahawks will win it all</title>
+      <link>https://randomfanblog.example/hot-takes-ten-reasons</link>
+      <dc:creator>Anonymous Fan</dc:creator>
+      <description>An unapproved outlet.</description>
+      <pubDate>Tue, 01 Dec 2026 18:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,9 @@
+## Stage B - edition themes
+
+You are helping the Seattle Seahawks PR team prepare its internal Daily Clips media summary.
+Below are today's approved articles (title, outlet, and the summary bullets PR approved).
+
+Identify up to $max_themes primary themes across these articles (for example a quarterback
+decision, an injury situation, or an upcoming opponent). Each theme has a short title and 1 to
+$max_bullets_per_theme bullets that synthesize what multiple outlets are saying. Base themes only on
+the material provided. Order themes from most to least prominent.

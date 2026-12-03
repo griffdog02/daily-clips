@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_ui.html" import stepper, outlet_badge, state_pill, notes_icon %}
+{% block title %}Review · {{ edition.run_date|long_date }}{% endblock %}
+{% block edition_header %}{{ stepper(edition, p, step) }}{% endblock %}
+{% block content %}
+<div class="review-head">
+  <div>
+    <h1 class="page-title">Review articles</h1>
+    <p class="muted">Open each article and choose <b>Include</b> or <b>Exclude</b>. Cards are colored by decision.</p>
+  </div>
+  <div class="review-progress">
+    <div class="progress"><div class="progress-fill" style="width: {{ (100 * (p.reviewed) / p.total)|round|int if p.total else 0 }}%"></div></div>
+    <p class="small"><b>{{ p.reviewed }}</b> of {{ p.total }} reviewed</p>
+  </div>
+</div>
+
+<div class="legend" aria-hidden="true">
+  <span><i class="sw pending"></i>Needs review</span><span><i class="sw included"></i>Included</span><span><i class="sw excluded"></i>Excluded</span>
+</div>
+
+<nav class="tabs" aria-label="Filter articles">
+  {% for key, label in [('todo', 'To review'), ('included', 'Included'), ('excluded', 'Excluded'), ('all', 'All'), ('filtered', 'Filtered out')] %}
+  <a href="?tab={{ key }}" class="tab {% if tab == key %}active{% endif %}" {% if tab == key %}aria-current="page"{% endif %}>{{ label }} <span class="count">{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+
+{% if tab == 'filtered' %}
+<p class="hint">These were filtered out automatically (not an approved outlet, Mailbag/Round Up, video, already in a previous edition…). They're kept here so nothing disappears silently. Open one to include it anyway.</p>
+{% endif %}
+
+{% if articles %}
+<div class="card-grid">
+  {% for a in articles %}
+  <article class="art-card state-{{ a.card_state }}" id="card-{{ a.id }}">
+    <div class="art-top">
+      {{ outlet_badge(a.outlet) }}
+      <div class="art-src"><b>{{ a.outlet }}</b><span class="muted">{{ a.published_at|ago }}</span></div>
+      {{ state_pill(a) }}
+    </div>
+    <h3 class="art-title"><a class="stretched" href="/e/{{ edition.id }}/article/{{ a.id }}?tab={{ tab }}">{{ a.title }}</a></h3>
+    {% if a.card_state == 'filtered' or (a.card_state == 'excluded' and a.exclusion_reason) %}
+      <p class="art-reason">{{ a.exclusion_reason }}</p>
+    {% else %}
+      <p class="art-snippet">{{ a|snippet }}</p>
+    {% endif %}
+    <div class="art-foot">
+      <span class="muted small">{% if a.author %}{{ a.author|truncate(34) }}{% endif %}{% if a.word_count %} · {{ '{:,}'.format(a.word_count) }} words{% endif %}</span>
+      {{ notes_icon(a) }}
+    </div>
+    {% if a.card_state == 'pending' %}
+    <div class="art-actions">
+      <form method="post" action="/e/{{ edition.id }}/article/{{ a.id }}/decide">
+        <input type="hidden" name="back" value="grid"><input type="hidden" name="tab" value="{{ tab }}">
+        <button class="btn btn-include btn-sm" name="decision" value="include">✓ Include</button>
+      </form>
+      <a class="btn btn-ghost btn-sm" href="/e/{{ edition.id }}/article/{{ a.id }}?tab={{ tab }}#decide">Read &amp; decide</a>
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">
+  {% if tab == 'todo' %}
+    <h2>All caught up ✓</h2>
+    <p>Every article has a decision. {% if p.included %}Next: add summaries.{% endif %}</p>
+    {% if p.included %}<a class="btn btn-primary" href="/e/{{ edition.id }}/summaries">Go to summaries →</a>{% endif %}
+  {% else %}<p class="muted">Nothing here.</p>{% endif %}
+</div>
+{% endif %}
+
+{% if p.pending and tab == 'todo' %}
+<form method="post" action="/e/{{ edition.id }}/review/include-rest" class="bulk" data-confirm="Include all {{ p.pending }} remaining articles without opening them?">
+  <button class="btn btn-ghost btn-sm" type="submit">Include all remaining ({{ p.pending }})</button>
+</form>
+{% elif p.review_done %}
+<div class="next-bar"><span>All {{ p.total }} articles reviewed — {{ p.included }} included.</span>
+  <a class="btn btn-primary" href="/e/{{ edition.id }}/summaries">Next: summaries →</a></div>
+{% endif %}
+{% endblock %}

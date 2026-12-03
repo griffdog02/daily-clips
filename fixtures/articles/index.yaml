@@ -1,0 +1,4 @@
+# Maps feed URLs to fixture page files (URLs are canonicalized before lookup).
+articles:
+  https://www.seattletimes.com/sports/seahawks/fixture-rookie-pass-rusher-december-push/: seattle_times_rookie_pass_rusher.txt
+  https://www.espn.com/nfl/story/_/id/0000001/fixture-seahawks-injury-report: espn_injury_report.txt

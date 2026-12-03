@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "_ui.html" import outlet_badge %}
+{% block title %}Today{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">{{ today|long_date }}</p>
+
+  {% if running or (edition and edition.status == 'collecting') %}
+    <h1>Collecting today's coverage…</h1>
+    <p class="lead">Checking all {{ sources.total }} sources and reading new articles. This usually takes under a minute.</p>
+    <div class="progress-block" data-poll="/api/collection-status">
+      <div class="progress"><div class="progress-fill indeterminate" data-progress-fill></div></div>
+      <p class="muted" data-progress-text>{{ edition.status_detail if edition and edition.status_detail else 'Starting…' }}</p>
+    </div>
+    <noscript><p><a href="/">Refresh</a> to see progress.</p></noscript>
+
+  {% elif not edition %}
+    <h1>Good morning.</h1>
+    <p class="lead">Today's coverage hasn't been collected yet. Click below and the app will check every approved outlet for new Seahawks stories.</p>
+    <form method="post" action="/collect"><button class="btn btn-primary btn-lg" type="submit">Collect today's coverage</button></form>
+
+  {% elif edition.status == 'failed' %}
+    <h1>Collection ran into a problem.</h1>
+    <p class="lead">{{ edition.status_detail }}</p>
+    <form method="post" action="/collect"><button class="btn btn-primary btn-lg" type="submit">Try again</button></form>
+
+  {% else %}
+    {% if p.complete %}
+      <h1>Today's clips are done. 🎉</h1>
+      <p class="lead">Marked complete {{ edition.completed_at|local }}{% if edition.reviewed_by %} by {{ edition.reviewed_by }}{% endif %}.</p>
+      <a class="btn btn-secondary btn-lg" href="/e/{{ edition.id }}/finish">View files</a>
+    {% elif p.current_step == 'review' %}
+      <h1>{{ plural(p.pending, 'article') }} to review.</h1>
+      <p class="lead">We found {{ plural(p.total, 'new article') }} since the last edition{% if p.filtered %} and filtered out {{ p.filtered }} automatically{% endif %}. Decide which ones go in today's clips.</p>
+      <a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/review">Start reviewing →</a>
+    {% elif p.current_step == 'summaries' %}
+      <h1>Articles reviewed. Time for summaries.</h1>
+      <p class="lead">{{ plural(p.missing_summary, 'included article') }} still {{ 'needs' if p.missing_summary == 1 else 'need' }} a summary.</p>
+      <a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/summaries">Add summaries →</a>
+    {% else %}
+      <h1>{{ 'Refresh your files.' if p.stale else ('Ready to send.' if p.generated else 'Ready to create the Daily Clips.') }}</h1>
+      <p class="lead">{{ plural(p.included, 'article') }} with summaries{% if p.themes %} and {{ plural(p.themes, 'theme') }}{% endif %}.</p>
+      <a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/finish">{{ 'Download & send →' if p.generated and not p.stale else 'Create Daily Clips →' }}</a>
+    {% endif %}
+
+    <ol class="mini-steps" aria-label="Progress">
+      <li class="{{ 'done' if p.review_done else 'now' if p.current_step == 'review' }}"><span>1</span> Review articles</li>
+      <li class="{{ 'done' if p.summaries_done else 'now' if p.current_step == 'summaries' }}"><span>2</span> Summaries</li>
+      <li class="{{ 'done' if p.complete else 'now' if p.current_step == 'finish' }}"><span>3</span> Create &amp; send</li>
+    </ol>
+  {% endif %}
+</section>
+
+{% if edition and edition.status != 'collecting' and not running %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>Sources</h2>
+    <a href="/sources">Details →</a>
+  </div>
+  {% if sources.checked %}
+  <p class="health-line">
+    <span class="dot-ok"></span> {{ sources.ok }} of {{ sources.checked }} checked successfully
+    {% if sources.problems %}<span class="sep">·</span> <span class="dot-bad"></span> {{ plural(sources.problems|length, 'source') }} couldn't be reached{% endif %}
+    <span class="sep">·</span> last run {{ edition.collected_at|local }}
+  </p>
+  {% if sources.problems %}
+  <ul class="problem-list">
+    {% for c in sources.problems %}<li>{{ outlet_badge(c.source.name, 'sm') }} <b>{{ c.source.name }}</b> <span class="muted">{{ check_message(c) }}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% else %}
+  <p class="muted">Sample (fixture) edition — no live sources were checked.</p>
+  {% endif %}
+  <form method="post" action="/collect" class="inline-form">
+    <button class="btn btn-ghost" type="submit">Check for new articles again</button>
+    <span class="muted small">Adds anything new. Your decisions and edits are kept.</span>
+  </form>
+</section>
+{% endif %}
+
+{% if recent %}
+<section class="panel">
+  <div class="panel-head"><h2>Recent editions</h2><a href="/editions">All →</a></div>
+  <ul class="edition-list">
+    {% for e in recent %}
+    <li><a href="/e/{{ e.id }}">{{ e.run_date|long_date }}</a>
+      <span class="pill pill-{{ 'done' if e.status == 'complete' else 'neutral' }}">{{ 'Done' if e.status == 'complete' else e.status.replace('_', ' ')|capitalize }}</span>
+      <span class="muted small">{{ e.included_count }} articles</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

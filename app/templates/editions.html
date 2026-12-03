@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Past editions{% endblock %}
+{% block content %}
+<h1 class="page-title">Past editions</h1>
+{% if editions %}
+<div class="table-card">
+<table class="table">
+  <thead><tr><th>Date</th><th>Status</th><th>Included</th><th>Excluded</th><th>Filtered</th><th></th></tr></thead>
+  <tbody>
+  {% for e, p in editions %}
+  <tr>
+    <td><a href="/e/{{ e.id }}"><b>{{ e.run_date|long_date }}</b></a> <span class="muted small">{{ e.run_date.year }}</span></td>
+    <td><span class="pill pill-{{ 'done' if p.complete else 'neutral' }}">{{ 'Done' if p.complete else e.status.replace('_', ' ')|capitalize }}</span></td>
+    <td>{{ p.included }}</td><td>{{ p.excluded }}</td><td>{{ p.filtered }}</td>
+    <td class="right"><a href="/e/{{ e.id }}/finish">Files</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">No editions yet.</p>{% endif %}
+{% endblock %}
