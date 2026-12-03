@@ -19,6 +19,8 @@ from app.services.ai.manual import (
     package_filename,
     save_package,
 )
+from app.services import runner
+from app.services.ai.local import OllamaClient, draft_stats, needs_draft
 from app.services.editions import ordered_included, save_themes
 from app.settings import REPO_ROOT, get_config
 from app.web import edition_or_404, progress_for, templates
@@ -47,8 +49,23 @@ def _render(request, e, *, ids=None, issues=None, pasted="", msg=None, error=Non
     rows = rows + [("", "")] * max(0, cfg.processing.max_themes - len(rows))
     parts = build_parts(e, cfg, selected)
     has_summaries = any(a.summary_bullets for a in ordered_included(e))
+    local = None
+    if cfg.ai.mode == "local":
+        client = OllamaClient(cfg.ai.local)
+        try:
+            status = client.status()
+        finally:
+            client.close()
+        job = runner.current()
+        local = {
+            "status": status,
+            "stats": draft_stats(e),
+            "todo": sum(1 for a in eligible_articles(e) if needs_draft(a)),
+            "job": job if job and job.get("kind") == "summaries" and job.get("edition_id") == e.id else None,
+            "busy": runner.is_running(),
+        }
     return templates.TemplateResponse(request, "summaries.html", {
-        "edition": e, "p": progress_for(e), "cfg": cfg, "step": "summaries",
+        "edition": e, "p": progress_for(e), "cfg": cfg, "step": "summaries", "local": local,
         "articles": ordered_included(e), "eligible": eligible_articles(e), "selected": selected,
         "parts": parts, "themes_prompt": build_themes_prompt(e, cfg) if has_summaries else "",
         "ids_query": "&".join(f"ids={i}" for i in sorted(selected or [])),
@@ -62,6 +79,26 @@ def _render(request, e, *, ids=None, issues=None, pasted="", msg=None, error=Non
 def summaries(request: Request, edition_id: int, ids: list[int] | None = None, msg: str | None = None,
               db: Session = Depends(get_db)):
     return _render(request, edition_or_404(db, edition_id), ids=ids, msg=msg)
+
+
+@router.post("/e/{edition_id}/summaries/draft")
+def draft_now(edition_id: int, db: Session = Depends(get_db)):
+    e = edition_or_404(db, edition_id)
+    if get_config().ai.mode != "local":
+        return RedirectResponse(f"/e/{edition_id}/summaries", status_code=303)
+    if not runner.start_summaries(e.id):
+        return RedirectResponse(f"/e/{edition_id}/summaries?msg={quote('Another job is running - try again when it finishes.')}",
+                                status_code=303)
+    return RedirectResponse(f"/e/{edition_id}/summaries", status_code=303)
+
+
+@router.get("/api/e/{edition_id}/draft-status")
+def draft_status(edition_id: int):
+    job = runner.current()
+    if job and job.get("kind") == "summaries" and job.get("edition_id") == edition_id:
+        return {"running": True, "status": "drafting", "detail": job.get("text"),
+                "done": job.get("done", 0), "total": job.get("total", 0)}
+    return {"running": False, "status": "idle", "detail": None, "done": 0, "total": 0}
 
 
 @router.get("/e/{edition_id}/summaries/prompt.txt")

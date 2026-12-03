@@ -4,10 +4,57 @@
 {% block edition_header %}{{ stepper(edition, p, step) }}{% endblock %}
 {% block content %}
 <h1 class="page-title">Summaries</h1>
-<p class="muted lead-sm">Each included article needs {{ cfg.bullets_per_article }} short summary bullets. Let ChatGPT or Copilot draft them, then check and edit below.</p>
+<p class="muted lead-sm">Each included article needs {{ cfg.bullets_per_article }} short summary bullets. {% if local %}The AI model on this computer drafts them; you check and edit below.{% else %}Let ChatGPT or Copilot draft them, then check and edit below.{% endif %}</p>
 
 {% if p.pending %}
 <div class="callout warn">{{ plural(p.pending, 'article') }} still {{ 'needs' if p.pending == 1 else 'need' }} a review decision. You can draft summaries now, but <a href="/e/{{ edition.id }}/review">finish reviewing</a> before creating the clips.</div>
+{% endif %}
+
+{% if local %}
+<section class="panel local-ai">
+  <div class="local-head">
+    <span class="status-dot {{ 's-ok' if local.status.ok else 's-blocked' }}"></span>
+    <div class="grow">
+      <h2 class="panel-title">Local AI drafts</h2>
+      <p class="small {{ 'muted' if local.status.ok else 'bad-text' }}">{{ local.status.message }}</p>
+    </div>
+  </div>
+
+  {% if local.job %}
+  <div class="progress-block" data-poll="/api/e/{{ edition.id }}/draft-status">
+    <div class="progress"><div class="progress-fill indeterminate" data-progress-fill></div></div>
+    <p class="muted small" data-progress-text>{{ local.job.text }}</p>
+    <p class="small muted">Drafts appear below as each article finishes. You can keep working on other pages.</p>
+  </div>
+  {% elif local.status.ok %}
+    {% if local.todo %}
+    <form method="post" action="/e/{{ edition.id }}/summaries/draft" class="inline-form">
+      <button class="btn btn-primary" type="submit" {% if local.busy %}disabled{% endif %}>Draft {{ plural(local.todo, 'summary', 'summaries') }} now</button>
+      <span class="small muted">{% if local.busy %}Another job is running — this will be available when it finishes.{% elif local.stats.avg_seconds %}About {{ (local.stats.avg_seconds * local.todo / 60)|round(0, 'ceil')|int }} min at ~{{ local.stats.avg_seconds|round|int }} s per article.{% else %}Runs in the background; drafts appear as they finish.{% endif %}</span>
+    </form>
+    {% else %}
+    <p class="small">✓ Every included article with text has a summary.</p>
+    {% endif %}
+  {% endif %}
+
+  {% if local.stats.drafted %}
+  <dl class="stats">
+    <div><dt>Drafted by AI</dt><dd>{{ local.stats.drafted }}</dd></div>
+    <div><dt>Rewritten by you</dt><dd>{{ local.stats.rewritten }} <small class="muted">({{ local.stats.rewrite_pct }}%)</small></dd></div>
+    {% if local.stats.avg_seconds %}<div><dt>Avg time / article</dt><dd>{{ local.stats.avg_seconds|round|int }} s</dd></div>{% endif %}
+  </dl>
+  <p class="small muted">Model: {{ local.stats.model }}. "Rewritten" counts any change to the drafted bullets — it's how we'll judge whether the model is good enough.</p>
+  {% endif %}
+  {% if edition.ai_errors %}
+  <details class="small"><summary class="bad-text">{{ plural(edition.ai_errors|length, 'article') }} couldn't be drafted</summary>
+    <ul>{% for e in edition.ai_errors %}<li>{{ e.scope }}: {{ e.message }}</li>{% endfor %}</ul>
+    <p class="muted">Write those summaries by hand below, or try again.</p>
+  </details>
+  {% endif %}
+</section>
+
+<details class="advanced">
+<summary>Or use ChatGPT / Copilot instead (copy &amp; paste)</summary>
 {% endif %}
 
 <div class="ai-steps">
@@ -80,6 +127,7 @@
     <button class="btn btn-secondary btn-sm" type="submit">Update prompt</button>
   </form>
 </details>
+{% if local %}</details>{% endif %}
 
 <section class="panel">
   <div class="panel-head">
@@ -92,6 +140,7 @@
       <div class="summary-head">
         {{ outlet_badge(a.outlet, 'sm') }}
         <div class="grow"><b>{{ a.title }}</b> <span class="muted small">· {{ a.outlet }}</span></div>
+        {% if a.ai_draft_bullets %}<span class="ai-tag {{ 'edited' if a.summary_bullets != a.ai_draft_bullets }}">{{ 'Edited' if a.summary_bullets != a.ai_draft_bullets else 'AI draft' }}</span>{% endif %}
         <span class="pill {{ 'pill-included' if ok else 'pill-pending' }}">{{ 'Ready' if ok else 'Needs summary' }}</span>
       </div>
       {% if a.ai_status == 'not_relevant' %}
@@ -127,7 +176,7 @@
     <span class="copy-status small" role="status" aria-live="polite"></span>
     <textarea id="themes-prompt" class="visually-hidden" readonly tabindex="-1" aria-hidden="true">{{ themes_prompt }}</textarea>
   </div>
-  <p class="small muted">Paste the AI's answer into step 3 above.</p>
+  <p class="small muted">Paste the AI's answer into {% if local %}the answer box under "Or use ChatGPT / Copilot instead" above{% else %}step 3 above{% endif %}.</p>
   {% endif %}
   <form method="post" action="/e/{{ edition.id }}/themes">
     <div class="theme-grid">

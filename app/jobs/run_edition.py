@@ -34,6 +34,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--resume", action="store_true", help="Resume an existing edition (runs are idempotent)")
     ap.add_argument("--ai-response", type=Path, help="Validate and import an AI JSON response file")
     ap.add_argument("--generate", action="store_true", help="Generate DOCX/HTML/TXT/report")
+    ap.add_argument("--summarize", action="store_true",
+                    help="Draft summaries with the local AI model (also automatic after --live in local mode)")
     ap.add_argument("--demo", action="store_true", help="--fixture + sample AI response + --generate")
     args = ap.parse_args(argv)
 
@@ -88,6 +90,21 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"  - {i.scope}: {i.message}", file=sys.stderr)
                 return 1
             print(f"AI response imported for {len(res.response.articleSummaries)} article(s)")
+
+        live = args.live or args.scheduled or args.feed_url
+        auto = live and cfg.ai.mode == "local" and cfg.ai.local.auto_after_collection
+        if args.summarize or auto:
+            from app.services.ai.local import draft_stats, draft_summaries
+
+            run = draft_summaries(session, cfg, edition,
+                                  progress=lambda text, done, total: print(f"  {text}", flush=True))
+            if run.stopped:
+                print(f"Local AI stopped: {run.stopped}", file=sys.stderr)
+            stats = draft_stats(edition)
+            print(f"Local AI drafted {run.drafted} ({len(run.failed)} failed) in {run.seconds:.0f}s"
+                  + (f", avg {stats.avg_seconds:.0f}s/article" if stats.avg_seconds else ""))
+            for aid, err in run.failed:
+                print(f"  ! article {aid}: {err}", file=sys.stderr)
 
         if args.generate or args.demo:
             gen = generate_outputs(session, cfg, edition)

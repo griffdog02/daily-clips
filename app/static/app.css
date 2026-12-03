@@ -212,6 +212,17 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid #c8d1db; border-b
 .empty-theme { opacity: .75; }
 .issue-list { margin: 8px 0 0; }
 
+.stats { display: flex; gap: 32px; flex-wrap: wrap; margin: 12px 0 6px; }
+.stats div { min-width: 110px; }
+.stats dt { font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.stats dd { margin: 2px 0 0; font-size: 1.5rem; font-weight: 700; }
+.stats dd small { font-size: .8rem; font-weight: 600; }
+.local-ai { border-left: 5px solid #2b579a; }
+.local-head { display: flex; gap: 10px; align-items: flex-start; }
+.local-head .status-dot { margin-top: 8px; }
+.local-ai .progress-block { margin: 6px 0 4px; }
+.ai-tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: #e8eef8; color: #2b579a; }
+.ai-tag.edited { background: #edf0f4; color: var(--muted); }
 .part-list { list-style: none; padding: 0; margin: 10px 0 0; }
 .part { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--line); }
 .part:first-child { border-top: 0; }

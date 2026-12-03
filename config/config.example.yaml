@@ -36,12 +36,24 @@ processing:
     - "\\blive ?stream\\b"
 
 ai:
-  mode: manual   # manual | openai | azure_openai (API modes arrive in Milestone 5)
+  # manual = copy/paste with ChatGPT/Copilot | local = open-source model on this computer (Ollama)
+  # openai | azure_openai arrive in Milestone 5
+  mode: manual
   prompt_version: v1
   request_timeout_seconds: 120
   max_prompt_chars: 30000   # longer prompts are split into "Part 1 of N" for ChatGPT/Copilot
   chatgpt_url: https://chatgpt.com/
   copilot_url: https://copilot.microsoft.com/
+  local:
+    endpoint: http://127.0.0.1:11434   # Ollama on this machine; article text never leaves it
+    model: qwen3:4b                    # Apache-2.0. Try qwen3:8b if drafts need more polish (slower)
+    auto_after_collection: true        # draft right after each collection run
+    max_body_chars: 12000              # very long articles are trimmed for the model only
+    num_ctx: 8192
+    temperature: 0.2
+    timeout_seconds: 240               # per article
+    keep_alive: 15m
+    disable_thinking: true
 
 rss:
   # custom  = check every source in sources.yaml and build our own RSS bundle (/feeds/bundle.xml)

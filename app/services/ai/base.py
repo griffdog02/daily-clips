@@ -56,7 +56,17 @@ class AzureOpenAIProvider(_NotYetAvailable):
     mode = "azure_openai"
 
 
+class LocalModelProvider(AIProvider):
+    """Drafting runs per article in services.ai.local (draft_summaries); this marker keeps the mode map whole."""
+
+    mode = "local"
+
+    def generate(self, articles: list[ArticleInput], cfg: Config) -> str:
+        raise ManualActionRequired("Local mode drafts in the background; use services.ai.local.draft_summaries")
+
+
 def get_provider(cfg: Config) -> AIProvider:
-    return {"manual": ManualAIProvider, "openai": OpenAIProvider, "azure_openai": AzureOpenAIProvider}[
+    return {"manual": ManualAIProvider, "local": LocalModelProvider, "openai": OpenAIProvider,
+            "azure_openai": AzureOpenAIProvider}[
         cfg.ai.mode
     ]()

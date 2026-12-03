@@ -83,7 +83,8 @@
 
     {% if a.included %}
     <div class="panel" id="summary">
-      <h2 class="panel-title">Summary bullets</h2>
+      <h2 class="panel-title">Summary bullets
+        {% if a.ai_draft_bullets %}<span class="ai-tag {{ 'edited' if a.summary_bullets != a.ai_draft_bullets }}">{{ 'Edited' if a.summary_bullets != a.ai_draft_bullets else 'AI draft — please check' }}</span>{% endif %}</h2>
       <p class="small muted">{{ cfg.bullets_per_article }} short bullets, one per line. Usually filled in on the Summaries step; edit anytime.</p>
       {% if a.ai_status == 'not_relevant' %}<p class="callout warn small">The AI thinks this may not be relevant: {{ a.relevance_reason }}</p>{% endif %}
       <form method="post" action="/e/{{ edition.id }}/article/{{ a.id }}/summary">

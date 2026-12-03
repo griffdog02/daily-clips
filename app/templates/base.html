@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Daily Clips{% endblock %} · Daily Clips</title>
-  <link rel="stylesheet" href="/static/app.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
 <header class="topbar">
@@ -25,6 +25,6 @@
   {% block content %}{% endblock %}
 </main>
 <footer class="footer">Daily Clips {{ app_version }} · runs only on this computer</footer>
-<script src="/static/app.js?v={{ app_version }}" defer></script>
+<script src="/static/app.js?v={{ asset_version }}" defer></script>
 </body>
 </html>

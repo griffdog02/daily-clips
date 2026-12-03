@@ -389,8 +389,15 @@ def render_report(edition: Edition, articles: list[Article], cfg: Config,
     add(f"  Mode: {cfg.ai.mode} / prompt {cfg.ai.prompt_version}")
     edited = [a for a in articles if a.summary_edited_at]
     add(f"  Summaries edited by reviewer: {len(edited)}")
+    from app.services.ai.local import draft_stats
+
+    ds = draft_stats(edition)
+    if ds.drafted:
+        avg = f", avg {ds.avg_seconds:.0f}s per article" if ds.avg_seconds else ""
+        add(f"  Local AI drafts: {ds.drafted} by {ds.model}{avg}; rewritten by reviewer: "
+            f"{ds.rewritten} ({ds.rewrite_pct}%)")
     if edition.ai_errors:
-        add("  Last rejected import:")
+        add("  AI problems:")
         for e in edition.ai_errors:
             add(f"    * {e['scope']}: {e['message']}")
     else:

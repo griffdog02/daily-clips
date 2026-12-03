@@ -5,7 +5,16 @@
 <section class="hero">
   <p class="eyebrow">{{ today|long_date }}</p>
 
-  {% if running or (edition and edition.status == 'collecting') %}
+  {% if job and job.kind == 'summaries' %}
+    <h1>Drafting summaries…</h1>
+    <p class="lead">The AI model on this computer is writing first-draft bullets for each article. You can start reviewing now — drafts appear on the articles as they finish.</p>
+    <div class="progress-block" data-poll="/api/collection-status">
+      <div class="progress"><div class="progress-fill indeterminate" data-progress-fill></div></div>
+      <p class="muted" data-progress-text>{{ job.text }}</p>
+    </div>
+    {% if edition %}<a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/review">Start reviewing →</a>{% endif %}
+
+  {% elif running or (edition and edition.status == 'collecting') %}
     <h1>Collecting today's coverage…</h1>
     <p class="lead">Checking all {{ sources.total }} sources and reading new articles. This usually takes under a minute.</p>
     <div class="progress-block" data-poll="/api/collection-status">

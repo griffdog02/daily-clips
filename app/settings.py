@@ -24,7 +24,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger(__name__)
 
-AIMode = Literal["manual", "openai", "azure_openai"]
+AIMode = Literal["manual", "local", "openai", "azure_openai"]
 
 
 class _Section(BaseModel):
@@ -65,8 +65,23 @@ class ProcessingSection(_Section):
     excluded_title_patterns: list[str] = Field(default_factory=list)
 
 
+class LocalAISection(_Section):
+    """An open-source model served by Ollama on this machine. Nothing leaves the computer."""
+
+    endpoint: str = "http://127.0.0.1:11434"
+    model: str = "qwen3:4b"
+    auto_after_collection: bool = True  # draft summaries right after each collection run
+    max_body_chars: int = Field(12000, ge=2000, le=100000)  # longer articles are trimmed for the model only
+    num_ctx: int = Field(8192, ge=2048, le=131072)  # model context window (tokens)
+    temperature: float = Field(0.2, ge=0, le=1)
+    timeout_seconds: int = Field(240, ge=10, le=1800)  # per article; CPU-only machines are slow
+    keep_alive: str = "15m"  # keep the model loaded between articles
+    disable_thinking: bool = True  # ask "thinking" models (e.g. Qwen3) to answer directly
+
+
 class AISection(_Section):
     mode: AIMode = "manual"
+    local: LocalAISection = Field(default_factory=LocalAISection)
     prompt_version: str = "v1"
     request_timeout_seconds: int = Field(120, ge=1)
     # Prompts longer than this are split into parts (chat tools reject very long pastes).

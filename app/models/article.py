@@ -66,6 +66,10 @@ class Article(Base):
     relevance_reason: Mapped[str | None] = mapped_column(Text)
     excerpt_candidates: Mapped[list[str]] = mapped_column(JSON, default=list)
     summary_edited_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # What the AI originally drafted, kept so we can measure how often PR rewrites it.
+    ai_draft_bullets: Mapped[list[str]] = mapped_column(JSON, default=list)
+    ai_model: Mapped[str | None] = mapped_column(String(100))
+    ai_duration_ms: Mapped[int | None] = mapped_column(Integer)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     edition: Mapped[Edition] = relationship(back_populates="articles")

@@ -78,6 +78,14 @@ def _plural(n: int, word: str, plural: str | None = None) -> str:
     return f"{n} {word if n == 1 else (plural or word + 's')}"
 
 
+def _asset_version() -> str:
+    """Changes whenever a static file changes, so browsers never keep a stale stylesheet or script."""
+    static = Path(__file__).resolve().parent / "static"
+    newest = max((p.stat().st_mtime for p in static.glob("*") if p.is_file()), default=0)
+    return f"{__version__}-{int(newest)}"
+
+
+templates.env.globals["asset_version"] = _asset_version()
 templates.env.filters.update(local=_local, ago=_ago, long_date=_long_date, initials=_initials, hue=_hue,
                              snippet=_snippet)
 templates.env.globals.update(app_version=__version__, get_config=get_config, plural=_plural,

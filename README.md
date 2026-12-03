@@ -51,6 +51,34 @@ Notes:
 - Changing anything after creating the files marks them *needs refresh* until you re-create them.
 - **Check for new articles again** on the Today page adds late stories and keeps your decisions.
 
+## Local AI summaries (optional, no AI account needed)
+
+Instead of copying prompts into ChatGPT/Copilot, the app can draft summaries with a free
+open-source model running **on this computer** via [Ollama](https://ollama.com). Article text never
+leaves the machine.
+
+One-time setup:
+
+```powershell
+winget install --id Ollama.Ollama -e
+ollama pull qwen3:4b
+```
+
+Then set `ai.mode: local` in `config\config.yaml`. Drafts are written automatically after each
+collection (or click **Draft summaries now** on the Summaries step). They appear one by one and are
+tagged *AI draft* until you edit them.
+
+- Every draft passes the same checks as a pasted answer: exact bullet count, length limits, and
+  valid output. Bad replies are retried once, then listed for you to write by hand.
+- Quotes are taken word-for-word from the article itself, not from the model.
+- The model never overwrites a summary you wrote, and never excludes an article. If it thinks an
+  article isn't relevant, it flags it for you.
+- The Summaries page and processing report show how many drafts you rewrote and the average
+  seconds per article. Use these numbers to judge whether the model is good enough, or to try a
+  bigger one (`ai.local.model`, e.g. `qwen3:8b`).
+- If Ollama isn't running, the page says so and the copy/paste flow still works (under
+  *Or use ChatGPT / Copilot instead*).
+
 ## Sources and how collection works
 
 The **Sources** page shows each outlet's last check: *OK*, *OK - nothing new*, *Blocked*, or

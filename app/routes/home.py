@@ -45,6 +45,7 @@ def home(request: Request, msg: str | None = None, error: str | None = None, db:
         "edition": edition,
         "p": progress_for(edition) if edition else None,
         "running": runner.is_running(),
+        "job": runner.current(),
         "sources": source_summary(db, edition),
         "recent": [e for e in recent_editions(db, 6) if e.run_date != t][:5],
         "msg": msg, "error": error, "nav": "today",
@@ -63,8 +64,13 @@ def collect(run_date: date | None = Form(None)):
 @router.get("/api/collection-status")
 def collection_status(db: Session = Depends(get_db)):
     e = get_edition_by_date(db, today())
+    job = runner.current()
+    if job and job.get("kind") == "summaries":
+        return {"running": True, "kind": "summaries", "status": e.status if e else None,
+                "detail": job.get("text"), "done": job.get("done", 0), "total": job.get("total", 0)}
     return {
         "running": runner.is_running(),
+        "kind": job.get("kind") if job else None,
         "status": e.status if e else None,
         "detail": e.status_detail if e else None,
         "done": e.progress_done if e else 0,
