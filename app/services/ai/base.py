@@ -56,7 +56,12 @@ class AzureOpenAIProvider(_NotYetAvailable):
     mode = "azure_openai"
 
 
+class LocalModelProvider(_NotYetAvailable):
+    mode = "local"
+
+
 def get_provider(cfg: Config) -> AIProvider:
-    return {"manual": ManualAIProvider, "openai": OpenAIProvider, "azure_openai": AzureOpenAIProvider}[
+    return {"manual": ManualAIProvider, "local": LocalModelProvider, "openai": OpenAIProvider,
+            "azure_openai": AzureOpenAIProvider}[
         cfg.ai.mode
     ]()

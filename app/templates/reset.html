@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Start fresh{% endblock %}
+{% block content %}
+<h1 class="page-title">Start fresh</h1>
+<p class="muted lead-sm">Clears all editions and articles so you can run the morning flow again from the beginning — handy for demos and training.</p>
+
+<section class="panel">
+  <h2 class="panel-title">What happens</h2>
+  <ul class="checklist">
+    <li class="ok">The current data ({{ plural(editions_n, 'edition') }}, {{ plural(articles_n, 'article') }}) is <b>archived first</b>, not deleted: <code class="small">{{ archive_dir }}</code></li>
+    <li class="ok">Settings, the approved sources, publisher sign-in, and files you already created are kept.</li>
+    <li class="ok">The next <b>Collect today's coverage</b> looks back the number of hours you pick below, so there are plenty of articles to review.</li>
+  </ul>
+
+  {% if running %}
+  <div class="callout warn">A collection or drafting job is running. Wait for it to finish, then start fresh.</div>
+  {% else %}
+  <form method="post" action="/reset" class="reset-form">
+    <label for="lookback"><b>Next collection looks back</b></label>
+    <select id="lookback" name="lookback_hours">
+      {% for h in choices %}<option value="{{ h }}" {% if h == 48 %}selected{% endif %}>{{ h }} hours{% if h == 168 %} (1 week){% endif %}</option>{% endfor %}
+    </select>
+    <label for="confirm" class="small">Type <b>RESET</b> to confirm</label>
+    <input type="text" id="confirm" name="confirm" autocomplete="off" placeholder="RESET" required>
+    <button class="btn btn-exclude-solid" type="submit">Archive &amp; start fresh</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

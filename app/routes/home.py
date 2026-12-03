@@ -79,6 +79,33 @@ def editions(request: Request, db: Session = Depends(get_db)):
         "editions": [(e, progress_for(e)) for e in eds], "nav": "editions"})
 
 
+@router.get("/reset")
+def reset_page(request: Request, error: str | None = None, db: Session = Depends(get_db)):
+    from app.services.reset import LOOKBACK_CHOICES, data_counts
+
+    editions_n, articles_n = data_counts(db)
+    return templates.TemplateResponse(request, "reset.html", {
+        "editions_n": editions_n, "articles_n": articles_n, "choices": LOOKBACK_CHOICES,
+        "running": runner.is_running(), "error": error, "nav": "editions",
+        "archive_dir": get_config().data_dir / "archive",
+    })
+
+
+@router.post("/reset")
+def reset_data(lookback_hours: int = Form(48), confirm: str = Form(""), db: Session = Depends(get_db)):
+    from app.services.reset import ResetRefused, archive_and_reset
+
+    if confirm.strip().upper() != "RESET":
+        return RedirectResponse("/reset?error=" + quote('Type RESET in the box to confirm.'), status_code=303)
+    try:
+        r = archive_and_reset(db, get_config(), lookback_hours)
+    except ResetRefused as exc:
+        return RedirectResponse("/reset?error=" + quote(str(exc)), status_code=303)
+    msg = (f"Started fresh. {r.editions} edition(s) and {r.articles} article(s) were archived. "
+           f"The next collection looks back {r.lookback_hours} hours.")
+    return RedirectResponse("/?msg=" + quote(msg), status_code=303)
+
+
 @router.get("/e/{edition_id}")
 def edition_entry(edition_id: int, db: Session = Depends(get_db)):
     e = db.get(Edition, edition_id)

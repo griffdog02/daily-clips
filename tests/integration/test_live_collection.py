@@ -28,6 +28,8 @@ def live(tmp_path: Path, monkeypatch):
     get_config.cache_clear()
     dbmod.dispose_engines()
     cfg = get_config()
+    # Never touch the real signed-in Edge profile from tests: only explicit fake browsers are used.
+    cfg.file.app.browser_profile_dir = tmp_path / "browser-profile"
     dbmod.run_migrations()
     web = FakeWeb(datetime.now(UTC).replace(tzinfo=None))
     with dbmod.session_factory()() as session:

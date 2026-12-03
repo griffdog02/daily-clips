@@ -84,3 +84,30 @@
     setTimeout(tick, 800);
   }
 })();
+
+// Bulk selection on the review grid: count, select-all, highlight, enable buttons.
+(function () {
+  var form = document.querySelector("form[data-bulk]");
+  if (!form) return;
+  var boxes = function () { return Array.prototype.slice.call(document.querySelectorAll('input[name="ids"][form="bulk-form"]')); };
+  var all = form.querySelector("[data-select-all]");
+  var label = form.querySelector("[data-selected-count]");
+  var buttons = form.querySelectorAll("[data-needs-selection]");
+  var update = function () {
+    var list = boxes(), n = list.filter(function (b) { return b.checked; }).length;
+    list.forEach(function (b) { b.closest(".art-card").classList.toggle("selected", b.checked); });
+    label.textContent = n ? n + " selected" : "Select cards to act on several at once";
+    form.classList.toggle("has-selection", n > 0);
+    buttons.forEach(function (btn) { btn.disabled = n === 0; });
+    all.checked = n > 0 && n === list.length;
+    all.indeterminate = n > 0 && n < list.length;
+  };
+  all.addEventListener("change", function () { boxes().forEach(function (b) { b.checked = all.checked; }); update(); });
+  document.addEventListener("change", function (ev) { if (ev.target.matches('input[name="ids"][form="bulk-form"]')) update(); });
+  form.addEventListener("submit", function (ev) {
+    var n = boxes().filter(function (b) { return b.checked; }).length;
+    var action = ev.submitter ? ev.submitter.value : "";
+    if (action === "exclude" && !window.confirm("Exclude " + n + " article(s) as \"" + form.reason.value + "\"?")) ev.preventDefault();
+  });
+  update();
+})();

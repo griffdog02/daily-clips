@@ -56,7 +56,7 @@ if ((Test-Path $sourcesLocal) -and ((Get-FileHash $sourcesLocal).Hash -ne (Get-F
 }
 
 # 5. Database
-& $venvPy -m alembic upgrade head
+& $venvPy -m app.jobs.migrate
 if ($LASTEXITCODE -ne 0) { throw "Database migration failed" }
 
 Write-Host "== Install complete. Start the app with: powershell -ExecutionPolicy Bypass -File scripts\start.ps1" -ForegroundColor Green

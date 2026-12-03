@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config as AlembicConfig
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.settings import REPO_ROOT, get_config
 
+log = logging.getLogger(__name__)
 _engines: dict[str, Engine] = {}
 
 
@@ -62,8 +66,26 @@ def alembic_config(url: str | None = None) -> AlembicConfig:
     return cfg
 
 
+def database_revision(url: str | None = None) -> str | None:
+    with get_engine(url).connect() as conn:
+        return MigrationContext.configure(conn).get_current_revision()
+
+
 def run_migrations(url: str | None = None) -> None:
+    """Upgrade to this version's latest schema.
+
+    If the database was already upgraded by a *newer* version of the app (a revision this code doesn't
+    know - e.g. after switching git branches), leave it alone: our migrations only ever add columns with
+    defaults, so older code runs fine on a newer schema."""
     get_engine(url)  # ensures the data directory exists
     cfg = alembic_config(url)
     cfg.attributes["skip_logging_config"] = True  # keep the app's logging handlers intact
+    current = database_revision(url)
+    if current:
+        try:
+            ScriptDirectory.from_config(cfg).get_revision(current)
+        except Exception:  # noqa: BLE001 - alembic raises a few different "unknown revision" types
+            log.warning("Database is at revision %s, newer than this version of the app; "
+                        "skipping migrations (newer schema is backward compatible).", current)
+            return
     command.upgrade(cfg, "head")

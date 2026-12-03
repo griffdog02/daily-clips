@@ -41,3 +41,12 @@ def test_env_overrides_paths_and_mode(tmp_path):
 def test_secrets_are_not_repr_exposed():
     env = EnvSettings(openai_api_key="sk-secret-value", _env_file=None)
     assert "sk-secret-value" not in repr(env)
+
+
+def test_config_written_for_the_local_ai_version_still_loads(tmp_path):
+    """One config.yaml is shared across versions; ai.mode: local + a local: section must not break startup."""
+    cfg_file = tmp_path / "c.yaml"
+    cfg_file.write_text("ai:\n  mode: local\n  local:\n    model: qwen3:8b\n    auto_after_collection: true\n",
+                        encoding="utf-8")
+    cfg = load_config(EnvSettings(config_file=cfg_file, _env_file=None))
+    assert cfg.ai.mode == "local" and cfg.ai.local["model"] == "qwen3:8b"

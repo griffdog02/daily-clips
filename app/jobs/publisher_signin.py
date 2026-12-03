@@ -16,7 +16,7 @@ from app.settings import get_config
 def main() -> int:
     cfg = get_config()
     if not playwright_installed():
-        print("Browser support isn't installed. Run scripts\install.ps1 first.")
+        print(r"Browser support isn't installed. Run scripts\install.ps1 first.")
         return 1
     entries = load_source_entries(cfg.sources_path)
     urls = [e.homepage_url for e in entries if e.homepage_url and (e.requires_auth or e.retrieval == "browser")]

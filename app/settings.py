@@ -24,7 +24,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger(__name__)
 
-AIMode = Literal["manual", "openai", "azure_openai"]
+# "local" (open-source model via Ollama) is implemented on the local-AI branch; it is accepted here so one
+# config file works across versions - this version falls back to the copy/paste flow.
+AIMode = Literal["manual", "local", "openai", "azure_openai"]
 
 
 class _Section(BaseModel):
@@ -67,6 +69,7 @@ class ProcessingSection(_Section):
 
 class AISection(_Section):
     mode: AIMode = "manual"
+    local: dict = Field(default_factory=dict)  # local-model settings (used by the local-AI version)
     prompt_version: str = "v1"
     request_timeout_seconds: int = Field(120, ge=1)
     # Prompts longer than this are split into parts (chat tools reject very long pastes).

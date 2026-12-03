@@ -77,9 +77,34 @@ def _coverage_window(session: Session, cfg: Config, run_date: date) -> tuple[dat
     )
     if prev and prev.coverage_end:
         return prev.coverage_end, end
+    override = consume_lookback_override(cfg)  # set by "reset data" for demos
+    if override:
+        start_local = (datetime.now(cfg.tz) if run_date == datetime.now(cfg.tz).date() else end_local)
+        return _to_utc_naive(start_local - timedelta(hours=override)), end
     if run_date.weekday() == 0 and cfg.file.schedule.weekdays_only:
         return _to_utc_naive(end_local - timedelta(days=3)), end  # Monday covers the weekend
     return _to_utc_naive(end_local - timedelta(hours=cfg.collection.first_run_lookback_hours)), end
+
+
+LOOKBACK_FILE = "next-first-run-lookback-hours.txt"
+
+
+def set_lookback_override(cfg: Config, hours: int) -> None:
+    """One-time: the next first collection (after a reset) looks back this many hours from now."""
+    cfg.data_dir.mkdir(parents=True, exist_ok=True)
+    (cfg.data_dir / LOOKBACK_FILE).write_text(str(int(hours)), encoding="utf-8")
+
+
+def consume_lookback_override(cfg: Config) -> int | None:
+    path = cfg.data_dir / LOOKBACK_FILE
+    if not path.exists():
+        return None
+    try:
+        hours = int(path.read_text(encoding="utf-8").strip())
+    except ValueError:
+        hours = None
+    path.unlink(missing_ok=True)
+    return hours if hours and 1 <= hours <= 24 * 14 else None
 
 
 def _to_utc_naive(dt: datetime) -> datetime:
@@ -267,8 +292,30 @@ EXCLUDE_REASONS = [
 ]
 
 
+def decide_many(session: Session, edition: Edition, article_ids: list[int], include: bool,
+                reason: str | None = None) -> list[Article]:
+    """Bulk include/exclude (same rules as one-at-a-time). Returns the articles that were changed;
+    rule-filtered articles that are now included still need their text fetched by the caller."""
+    wanted = set(article_ids)
+    changed = [a for a in edition.articles if a.id in wanted]
+    for a in changed:
+        _apply_decision(a, include, reason)
+    if changed:
+        mark_edited(edition)
+        refresh_status(edition)
+        session.commit()
+    return changed
+
+
 def decide_article(session: Session, article: Article, include: bool, reason: str | None = None) -> None:
     """PR's include/exclude decision. Overrides of an automated filter are recorded."""
+    _apply_decision(article, include, reason)
+    mark_edited(article.edition)
+    refresh_status(article.edition)
+    session.commit()
+
+
+def _apply_decision(article: Article, include: bool, reason: str | None) -> None:
     was_auto = article.review_status == "auto"
     auto_reason = (article.exclusion_reason or "").removeprefix("[overridden] ")
     article.included = include
@@ -281,9 +328,6 @@ def decide_article(session: Session, article: Article, include: bool, reason: st
             article.retrieval_status = "pending"  # rule-filtered items were never fetched
     else:
         article.exclusion_reason = (reason or "").strip() or "Excluded by reviewer"
-    mark_edited(article.edition)
-    refresh_status(article.edition)
-    session.commit()
 
 
 def include_remaining(session: Session, edition: Edition) -> int:

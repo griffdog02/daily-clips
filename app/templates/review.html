@@ -6,7 +6,7 @@
 <div class="review-head">
   <div>
     <h1 class="page-title">Review articles</h1>
-    <p class="muted">Open each article and choose <b>Include</b> or <b>Exclude</b>. Cards are colored by decision.</p>
+    <p class="muted">Open each article and choose <b>Include</b> or <b>Exclude</b> — or tick several cards and decide them together. Cards are colored by decision.</p>
   </div>
   <div class="review-progress">
     <div class="progress"><div class="progress-fill" style="width: {{ (100 * (p.reviewed) / p.total)|round|int if p.total else 0 }}%"></div></div>
@@ -29,10 +29,26 @@
 {% endif %}
 
 {% if articles %}
+<form id="bulk-form" method="post" action="/e/{{ edition.id }}/review/bulk" class="bulk-bar" data-bulk>
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <label class="check bulk-all"><input type="checkbox" data-select-all aria-label="Select all articles on this tab"> Select all</label>
+  <span class="small muted" data-selected-count>Select cards to act on several at once</span>
+  <span class="bulk-actions">
+    <button class="btn btn-include btn-sm" type="submit" name="action" value="include" data-needs-selection>✓ Include selected</button>
+    <select name="reason" aria-label="Reason for excluding">
+      {% for r in exclude_reasons %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-exclude btn-sm" type="submit" name="action" value="exclude" data-needs-selection>✕ Exclude selected</button>
+  </span>
+</form>
+
 <div class="card-grid">
   {% for a in articles %}
   <article class="art-card state-{{ a.card_state }}" id="card-{{ a.id }}">
     <div class="art-top">
+      <label class="card-select" title="Select for bulk include/exclude">
+        <input type="checkbox" name="ids" value="{{ a.id }}" form="bulk-form" aria-label="Select {{ a.title }}">
+      </label>
       {{ outlet_badge(a.outlet) }}
       <div class="art-src"><b>{{ a.outlet }}</b><span class="muted">{{ a.published_at|ago }}</span></div>
       {{ state_pill(a) }}

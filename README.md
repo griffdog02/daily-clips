@@ -50,6 +50,24 @@ Notes:
   to include it anyway.
 - Changing anything after creating the files marks them *needs refresh* until you re-create them.
 - **Check for new articles again** on the Today page adds late stories and keeps your decisions.
+- **Deciding several at once:** tick the checkboxes on the cards (or **Select all**), then use
+  **Include selected** or **Exclude selected**, with a reason, in the bar above the grid. It works
+  on every tab, including *Filtered out*.
+
+## Starting fresh (demos and training)
+
+To run the morning flow again from scratch:
+- In the app, go to **Past editions → Start fresh** (also linked in the footer).
+- Or run `powershell -ExecutionPolicy Bypass -File scripts\reset-demo.ps1 -LookbackHours 48`.
+
+What happens:
+- The database is **archived first** to `.runtime\data\archive\`, then cleared.
+- Settings, sources, publisher sign-in and generated files are kept.
+- The next **Collect today's coverage** looks back 24, 48, 72 or 168 hours, your choice. A
+  48-hour look-back typically gives about 40 articles.
+
+To bring old data back, stop the app and copy an archived `.db` file over
+`.runtime\data\dailyclips.db`.
 
 ## Sources and how collection works
 
