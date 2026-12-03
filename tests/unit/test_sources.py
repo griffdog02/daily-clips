@@ -3,7 +3,7 @@ import pytest
 from app.models import Source
 from app.services.relevance import deterministic_exclusion
 from app.services.sources import load_source_entries, match_source
-from app.settings import REPO_ROOT, ProcessingSection, load_config
+from app.settings import REPO_ROOT, EnvSettings, ProcessingSection, load_config
 
 EXAMPLE = REPO_ROOT / "config" / "sources.example.yaml"
 
@@ -41,7 +41,8 @@ def test_match_source(host, expected):
 
 @pytest.fixture
 def processing():
-    return load_config().processing  # example config patterns
+    # Always the committed example config - never the developer's own config.yaml.
+    return load_config(EnvSettings(config_file=REPO_ROOT / "config" / "config.example.yaml", _env_file=None)).processing
 
 
 def _seahawks_com():

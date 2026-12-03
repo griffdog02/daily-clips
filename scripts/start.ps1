@@ -11,7 +11,7 @@ Set-Location $Root
 $venvPy = Join-Path $Root ".venv\Scripts\python.exe"
 if (-not (Test-Path $venvPy)) { throw "Not installed. Run: powershell -ExecutionPolicy Bypass -File scripts\install.ps1" }
 
-& $venvPy -m alembic upgrade head
+& $venvPy -m app.jobs.migrate
 if ($LASTEXITCODE -ne 0) { throw "Database migration failed" }
 
 $hostPort = & $venvPy -c "from app.settings import get_config as g; c=g().app; print(f'{c.bind_host}:{c.bind_port}')"

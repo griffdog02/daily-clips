@@ -71,6 +71,10 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
 ### Pre-flight (2 minutes, either option)
 
+0. **Start fresh** so the demo has a full list. Go to **Past editions → Start fresh**, pick a
+   **48 hours** look-back, type RESET, and click **Archive & start fresh**. That gives about 40
+   articles instead of the handful that arrived overnight. Old data is archived, not deleted.
+   Repeat this before each demo during the day.
 1. Browser opens to <http://127.0.0.1:8501> showing **"Good morning."**
 2. Visit <http://127.0.0.1:8501/health> → `"status": "ok"`.
 3. Zoom the browser to ~110–125% so the room can read it.
@@ -100,7 +104,8 @@ every editorial decision."
 - Show the keyboard: **I** include, **X** exclude, **← →** move.
 - Back to the grid: colors are updating. Open the **Filtered out** tab: Mailbag/Round Up, videos,
   unapproved outlets — "nothing disappears silently; you can override any of these."
-- To save time: **Include all remaining** (bottom of the To-review tab).
+- Bulk decisions: tick a few off-topic cards → **Exclude selected** with a reason. Then
+  **Select all** → **Include selected** for the rest. "Forty articles in two clicks."
 
 ### 4. Summaries (4 minutes) — **Summaries**
 - "The AI drafts; we approve." Long days are split into parts so each fits in one chat message.

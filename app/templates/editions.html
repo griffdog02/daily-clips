@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Past editions{% endblock %}
 {% block content %}
-<h1 class="page-title">Past editions</h1>
+<div class="panel-head">
+  <h1 class="page-title">Past editions</h1>
+  <a class="btn btn-ghost btn-sm" href="/reset">Start fresh (for demos)…</a>
+</div>
 {% if editions %}
 <div class="table-card">
 <table class="table">

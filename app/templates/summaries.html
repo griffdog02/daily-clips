@@ -5,6 +5,9 @@
 {% block content %}
 <h1 class="page-title">Summaries</h1>
 <p class="muted lead-sm">Each included article needs {{ cfg.bullets_per_article }} short summary bullets. {% if local %}The AI model on this computer drafts them; you check and edit below.{% else %}Let ChatGPT or Copilot draft them, then check and edit below.{% endif %}</p>
+{% if cfg.ai.mode in ('openai', 'azure_openai') %}
+<div class="callout">Your settings ask for <b>{{ cfg.ai.mode }}</b> AI mode, which isn't built yet — use the copy &amp; paste steps below, or set <code>ai.mode: local</code>.</div>
+{% endif %}
 
 {% if p.pending %}
 <div class="callout warn">{{ plural(p.pending, 'article') }} still {{ 'needs' if p.pending == 1 else 'need' }} a review decision. You can draft summaries now, but <a href="/e/{{ edition.id }}/review">finish reviewing</a> before creating the clips.</div>

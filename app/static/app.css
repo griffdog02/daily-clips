@@ -271,3 +271,16 @@ select { padding: 7px 10px; border: 1px solid #c9d3de; border-radius: 9px; font:
   .reader { padding: 20px; } .hero { padding: 26px 22px; }
   .stepper { flex-direction: column; }
 }
+
+/* Bulk include/exclude on the review grid */
+.bulk-bar { position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin: 0 0 14px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.bulk-bar.has-selection { border-color: #9db7e0; background: #f2f6fc; }
+.bulk-all { font-weight: 600; padding: 0; }
+.bulk-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bulk-actions select { padding: 5px 8px; font-size: .85rem; }
+.card-select { position: relative; z-index: 2; display: grid; place-items: center; width: 26px; height: 26px; margin-right: -2px; cursor: pointer; }
+.card-select input { width: 18px; height: 18px; cursor: pointer; accent-color: var(--navy); }
+.art-card.selected { box-shadow: 0 0 0 3px #9db7e0, var(--shadow); }
+.reset-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; max-width: 360px; margin-top: 12px; }
+select { padding: 7px 10px; border: 1px solid #c9d3de; border-radius: 9px; font: inherit; background: #fff; }

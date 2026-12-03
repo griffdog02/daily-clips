@@ -12,7 +12,7 @@ from app.db import get_db
 from app.services import runner
 from app.services.ai.local import drafts_of, pr_edited, use_draft
 from app.services.collection import retry_article
-from app.services.editions import decide_article, include_remaining, save_summary
+from app.services.editions import decide_article, decide_many, include_remaining, save_summary
 from app.settings import get_config
 from app.web import article_or_404, edition_or_404, progress_for, templates
 
@@ -130,6 +130,26 @@ def decide(edition_id: int, article_id: int, decision: str = Form(...), reason: 
                                 status_code=303)
     return RedirectResponse(f"/e/{edition_id}/review?tab=all&msg={quote('All articles reviewed. Nice work!')}",
                             status_code=303)
+
+
+@router.post("/e/{edition_id}/review/bulk")
+def bulk_decide(edition_id: int, ids: list[int] = Form([]), action: str = Form(...), reason: str = Form(""),
+                tab: str = Form("todo"), db: Session = Depends(get_db)):
+    """Include or exclude several selected cards at once."""
+    e = edition_or_404(db, edition_id)
+    back = f"/e/{edition_id}/review?tab={tab}"
+    if not ids:
+        return RedirectResponse(f"{back}&msg={quote('Select one or more articles first.')}", status_code=303)
+    if action not in ("include", "exclude"):
+        return RedirectResponse(back, status_code=303)
+    include = action == "include"
+    changed = decide_many(db, e, ids, include, reason)
+    for a in changed:
+        if include and a.retrieval_status == "pending":
+            retry_article(db, get_config(), a)  # rule-filtered items PR chose to include: fetch them now
+    word = "Included" if include else "Excluded"
+    detail = "" if include or not reason else f' ("{reason}")'
+    return RedirectResponse(f"{back}&msg={quote(f'{word} {len(changed)} article(s){detail}.')}", status_code=303)
 
 
 @router.post("/e/{edition_id}/review/include-rest")
