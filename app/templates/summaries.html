@@ -9,7 +9,7 @@
 <div class="callout">Your settings ask for <b>{{ cfg.ai.mode }}</b> AI mode, which isn't built yet — use the copy &amp; paste steps below, or set <code>ai.mode: local</code>.</div>
 {% endif %}
 
-{% if p.pending %}
+{% if p.pending and not (local and local.status.ok) %}
 <div class="callout warn">{{ plural(p.pending, 'article') }} still {{ 'needs' if p.pending == 1 else 'need' }} a review decision. You can draft summaries now, but <a href="/e/{{ edition.id }}/review">finish reviewing</a> before creating the clips.</div>
 {% endif %}
 
@@ -45,13 +45,24 @@
   {% elif local.status.ok %}
     {% set chosen_stats = local.per_model|selectattr('model', 'equalto', local.model)|first %}
     {% set secs = chosen_stats.avg_seconds if chosen_stats and chosen_stats.avg_seconds else none %}
+    {% set minutes = (secs * local.todo / 60)|round(0, 'ceil')|int if secs else none %}
+    {% if local.awaiting_review %}
+    <div class="start-gate">
+      <button class="btn btn-primary btn-xl" type="button" disabled>Start generating summaries</button>
+      <p><b>Finish reviewing first.</b> {{ plural(local.awaiting_review, 'article') }} still {{ 'needs' if local.awaiting_review == 1 else 'need' }} an include or exclude decision.
+        Summaries are only written for the articles you include, so nothing is spent on ones you drop.</p>
+      <a class="btn btn-secondary" href="/e/{{ edition.id }}/review">Finish reviewing →</a>
+    </div>
+    {% elif local.todo %}
+    <form method="post" action="/e/{{ edition.id }}/summaries/draft" class="start-gate">
+      <input type="hidden" name="model" value="{{ local.model }}"><input type="hidden" name="mode" value="missing">
+      <button class="btn btn-primary btn-xl" type="submit" {% if local.busy %}disabled{% endif %}>Start generating summaries</button>
+      <p>{{ plural(local.todo, 'included article') }} with <b>{{ local.model }}</b>{% if minutes %} · about {{ plural(minutes, 'minute') }}{% endif %}.
+        {% if local.busy %}Another job is running — this works again when it finishes.{% else %}Runs in the background; drafts appear below as each article finishes.{% endif %}</p>
+    </form>
+    {% endif %}
+    {% if not local.awaiting_review %}
     <div class="btn-row">
-      {% if local.todo %}
-      <form method="post" action="/e/{{ edition.id }}/summaries/draft">
-        <input type="hidden" name="model" value="{{ local.model }}"><input type="hidden" name="mode" value="missing">
-        <button class="btn btn-primary" type="submit" {% if local.busy %}disabled{% endif %}>Draft {{ plural(local.todo, 'missing summary', 'missing summaries') }} with {{ local.model }}</button>
-      </form>
-      {% endif %}
       {% if local.redraftable %}
       <form method="post" action="/e/{{ edition.id }}/summaries/draft" data-confirm="Re-draft {{ local.redraftable }} unedited AI summaries with {{ local.model }}? Your edited summaries are never touched, and the other model's drafts stay available on each article.">
         <input type="hidden" name="model" value="{{ local.model }}"><input type="hidden" name="mode" value="redraft">
@@ -60,7 +71,7 @@
       {% endif %}
       {% if not local.todo and not local.redraftable %}<p class="small">✓ Every included article with text has a summary{% if local.per_model|length > 0 %} from {{ local.model }} or edited by you{% endif %}.</p>{% endif %}
     </div>
-    <p class="small muted">{% if local.busy %}Another job is running — buttons work again when it finishes.{% elif secs and (local.todo or local.redraftable) %}About {{ (secs * (local.todo + local.redraftable) / 60)|round(0, 'ceil')|int }} min at ~{{ secs|round|int }} s per article with {{ local.model }}.{% elif local.todo or local.redraftable %}Runs in the background; drafts appear as they finish.{% endif %}</p>
+    {% endif %}
   {% endif %}
 
   {% if local.per_model %}

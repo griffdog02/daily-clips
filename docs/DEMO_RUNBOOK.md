@@ -108,6 +108,9 @@ every editorial decision."
   **Select all** → **Include selected** for the rest. "Forty articles in two clicks."
 
 ### 4. Summaries (4 minutes) — **Summaries**
+- **Local-AI version (`ai.mode: local`):** once every article is reviewed, click the big
+  **Start generating summaries** button. Only included articles are drafted, in the background,
+  so you can open finished ones while the rest are still being written. Skip the ChatGPT steps below.
 - "The AI drafts; we approve." Long days are split into parts so each fits in one chat message.
 - Click **Copy** on Part 1 → **Open ChatGPT** (or Copilot) → paste → send → copy the full answer.
 - Paste into box 3 → **Check & import**. Point out it says how many still need summaries.

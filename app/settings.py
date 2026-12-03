@@ -70,7 +70,9 @@ class LocalAISection(_Section):
 
     endpoint: str = "http://127.0.0.1:11434"
     model: str = "qwen3:4b"
-    auto_after_collection: bool = True  # draft summaries right after each collection run
+    # No longer used: summaries start from the Summaries page once PR has reviewed every article.
+    # Still accepted so existing config.yaml files keep loading.
+    auto_after_collection: bool = False
     max_body_chars: int = Field(12000, ge=2000, le=100000)  # longer articles are trimmed for the model only
     num_ctx: int = Field(8192, ge=2048, le=131072)  # model context window (tokens)
     temperature: float = Field(0.2, ge=0, le=1)

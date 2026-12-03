@@ -7,7 +7,7 @@
 
   {% if job and job.kind == 'summaries' %}
     <h1>Drafting summaries…</h1>
-    <p class="lead">The AI model on this computer is writing first-draft bullets for each article. You can start reviewing now — drafts appear on the articles as they finish.</p>
+    <p class="lead">The AI model on this computer is writing first-draft bullets for each article. You can keep working — drafts appear on the articles as they finish.</p>
     <div class="progress-block" data-poll="/api/collection-status">
       <div class="progress"><div class="progress-fill indeterminate" data-progress-fill></div></div>
       <p class="muted" data-progress-text>{{ job.text }}</p>

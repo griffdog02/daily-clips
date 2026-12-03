@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ai-response", type=Path, help="Validate and import an AI JSON response file")
     ap.add_argument("--generate", action="store_true", help="Generate DOCX/HTML/TXT/report")
     ap.add_argument("--summarize", action="store_true",
-                    help="Draft summaries with the local AI model (also automatic after --live in local mode)")
+                    help="Draft summaries with the local AI model (only once every article has been reviewed)")
     ap.add_argument("--model", help="Local model to draft with, e.g. qwen3:8b (default: ai.local.model)")
     ap.add_argument("--redraft", action="store_true",
                     help="Also re-draft unedited AI summaries written by a different model (for comparison)")
@@ -94,9 +94,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(f"AI response imported for {len(res.response.articleSummaries)} article(s)")
 
-        live = args.live or args.scheduled or args.feed_url
-        auto = live and cfg.ai.mode == "local" and cfg.ai.local.auto_after_collection
-        if args.summarize or auto:
+        if args.summarize:
             from app.services.ai.local import draft_stats, draft_summaries
 
             run = draft_summaries(session, cfg, edition, model=args.model, redraft=args.redraft,

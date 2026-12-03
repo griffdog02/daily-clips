@@ -277,6 +277,17 @@ def needs_draft(a: Article) -> bool:
     return a.ai_status == "pending" and not a.summary_bullets
 
 
+def awaiting_review(edition: Edition) -> int:
+    """Articles PR hasn't decided on yet. Edition-wide drafting waits until this is 0, so the model
+    only spends time on articles PR actually accepted."""
+    return sum(1 for a in edition.articles if a.review_status == "pending")
+
+
+def draftable_articles(edition: Edition) -> list[Article]:
+    """Included articles with text that PR has reviewed (never ones still waiting for a decision)."""
+    return [a for a in eligible_articles(edition) if a.review_status != "pending"]
+
+
 @dataclass
 class DraftRun:
     drafted: int = 0
@@ -409,7 +420,8 @@ def draft_summaries(
     model: str | None = None,
     redraft: bool = False,
 ) -> DraftRun:
-    """Draft bullets for every included article with text and no summary yet.
+    """Draft bullets for every reviewed, included article with text and no summary yet. Refuses (with
+    ``stopped`` set) while any article still awaits a review decision, unless ``article_ids`` is given.
     redraft=True also re-drafts AI summaries from *other* models that PR hasn't edited, keeping every
     model's version in ``ai_drafts`` for comparison. PR-edited summaries are never replaced."""
     run = DraftRun()
@@ -426,11 +438,18 @@ def draft_summaries(
             session.commit()
             return run
 
-        todo = [a for a in _review_order(eligible_articles(edition))
-                if needs_draft(a) or (redraft and can_redraft(a, chosen))]
+        if not article_ids and awaiting_review(edition):
+            n = awaiting_review(edition)
+            run.stopped = (f"{n} article{'s' if n != 1 else ''} still need{'s' if n == 1 else ''} a review "
+                           "decision. Summaries start once every article is reviewed.")
+            return run
+        # Edition-wide runs cover reviewed articles only; a single-article draft (article page) is PR's
+        # explicit choice for that article.
+        pool = eligible_articles(edition) if article_ids else draftable_articles(edition)
+        todo = [a for a in _review_order(pool) if needs_draft(a) or (redraft and can_redraft(a, chosen))]
         if article_ids:
             todo = [a for a in todo if a.id in article_ids]
-        run.skipped = len(eligible_articles(edition)) - len(todo)
+        run.skipped = len(pool) - len(todo)
         errors: list[dict] = []
         drafted_rows: list[dict] = []
         started = time.monotonic()

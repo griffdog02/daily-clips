@@ -47,7 +47,6 @@ ai:
   local:
     endpoint: http://127.0.0.1:11434   # Ollama on this machine; article text never leaves it
     model: qwen3:4b                    # default for the in-app model picker; any `ollama pull`ed model can be chosen
-    auto_after_collection: true        # draft right after each collection run
     max_body_chars: 12000              # very long articles are trimmed for the model only
     num_ctx: 8192
     temperature: 0.2

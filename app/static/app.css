@@ -232,6 +232,10 @@ select { padding: 7px 10px; border: 1px solid #c9d3de; border-radius: 9px; font:
 .local-head { display: flex; gap: 10px; align-items: flex-start; }
 .local-head .status-dot { margin-top: 8px; }
 .local-ai .progress-block { margin: 6px 0 4px; }
+.start-gate { text-align: center; margin: 14px 0 8px; padding: 22px 18px; border: 1px dashed #c4cfdc; border-radius: var(--radius); background: var(--bg); }
+.start-gate p { margin: 10px auto 12px; max-width: 560px; color: var(--muted); }
+.btn-xl { padding: 16px 34px; font-size: 1.2rem; font-weight: 600; border-radius: 10px; }
+.btn-xl:disabled { opacity: .45; cursor: not-allowed; }
 .ai-tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: #e8eef8; color: #2b579a; }
 .ai-tag.edited { background: #edf0f4; color: var(--muted); }
 .part-list { list-style: none; padding: 0; margin: 10px 0 0; }

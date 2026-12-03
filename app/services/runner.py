@@ -69,10 +69,8 @@ def start_collection(run_date: date) -> bool:
         _set(kind="collect", edition_id=None, text="Starting collection", done=0, total=0)
         try:
             with session_factory()() as session:
-                result = collect_live(session, cfg, run_date)
-                local = cfg.ai.local
-                if cfg.ai.mode == "local" and local.auto_after_collection and result.edition.status != "failed":
-                    _draft(session, result.edition)
+                # Summaries are not drafted here: PR reviews first, then starts them from the Summaries page.
+                collect_live(session, cfg, run_date)
         except Exception as exc:  # noqa: BLE001 - surface every failure in the UI
             log.exception("collection_crashed date=%s", run_date)
             with session_factory()() as session:

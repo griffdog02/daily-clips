@@ -22,7 +22,9 @@ from app.services.ai.manual import (
 from app.services import runner
 from app.services.ai.local import (
     OllamaClient,
+    awaiting_review,
     can_redraft,
+    draftable_articles,
     draft_stats,
     model_key,
     model_stats,
@@ -66,7 +68,7 @@ def local_context(e, model: str | None = None) -> dict | None:
     finally:
         client.close()
     job = runner.current()
-    eligible = eligible_articles(e)
+    eligible = draftable_articles(e)
     return {
         "status": status,
         "model": chosen,
@@ -76,6 +78,7 @@ def local_context(e, model: str | None = None) -> dict | None:
         "per_model": model_stats(e),
         "todo": sum(1 for a in eligible if needs_draft(a)),
         "redraftable": sum(1 for a in eligible if can_redraft(a, chosen)),
+        "awaiting_review": awaiting_review(e),
         "job": job if job and job.get("kind") == "summaries" and job.get("edition_id") == e.id else None,
         "busy": runner.is_running(),
     }
@@ -113,8 +116,12 @@ def draft_now(edition_id: int, model: str = Form(""), mode: str = Form("missing"
     if get_config().ai.mode != "local":
         return RedirectResponse(f"/e/{edition_id}/summaries", status_code=303)
     back = f"/e/{edition_id}/summaries?model={quote(model)}" if model else f"/e/{edition_id}/summaries"
+    sep = "&" if "?" in back else "?"
+    if awaiting_review(e):
+        n = awaiting_review(e)
+        return RedirectResponse(f"{back}{sep}msg={quote(f'Review the remaining {n} article(s) first - summaries start once every article has a decision.')}",
+                                status_code=303)
     if not runner.start_summaries(e.id, model=model or None, redraft=mode == "redraft"):
-        sep = "&" if "?" in back else "?"
         return RedirectResponse(f"{back}{sep}msg={quote('Another job is running - try again when it finishes.')}",
                                 status_code=303)
     return RedirectResponse(back, status_code=303)

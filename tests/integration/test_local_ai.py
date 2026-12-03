@@ -11,7 +11,7 @@ from app.models import Edition
 from app.services.ai.local import OllamaClient, draft_stats, draft_summaries, extract_quotes
 from app.services.cleanup import plain_text
 from app.services.collection import collect_from_fixture
-from app.services.editions import ordered_included, save_summary
+from app.services.editions import decide_article, include_remaining, ordered_included, save_summary
 from tests.conftest import RUN_DATE
 
 
@@ -47,10 +47,17 @@ class FakeOllama:
                             model=model)
 
 
+def reviewed_edition(session, cfg) -> Edition:
+    """Fixture edition after PR has reviewed it (drafting only runs once every article has a decision)."""
+    cfg.file.ai.mode = "local"
+    e = collect_from_fixture(session, cfg, RUN_DATE).edition
+    include_remaining(session, e)
+    return e
+
+
 @pytest.fixture
 def edition(session, cfg) -> Edition:
-    cfg.file.ai.mode = "local"
-    return collect_from_fixture(session, cfg, RUN_DATE).edition
+    return reviewed_edition(session, cfg)
 
 
 def test_extract_quotes_are_verbatim(edition):
@@ -140,12 +147,12 @@ def test_generation_works_from_local_drafts(session, cfg, edition):
 
 
 def test_summaries_page_in_local_mode(client, session, cfg, monkeypatch):
-    cfg.file.ai.mode = "local"
-    e = collect_from_fixture(session, cfg, RUN_DATE).edition
+    e = reviewed_edition(session, cfg)
     fake = FakeOllama()
     monkeypatch.setattr("app.routes.summaries.OllamaClient", lambda c, model=None: fake.client(cfg, model))
     page = client.get(f"/e/{e.id}/summaries")
-    assert "Local AI drafts" in page.text and "Draft 2 missing summaries with qwen3:4b" in page.text
+    assert "Local AI drafts" in page.text and "Start generating summaries" in page.text
+    assert "2 included articles with <b>qwen3:4b</b>" in page.text and "Finish reviewing first" not in page.text
     assert "Or use ChatGPT / Copilot instead" in page.text
 
     started = []
@@ -266,8 +273,7 @@ def test_draft_with_model_not_installed_is_explained(session, cfg, edition):
 def test_picker_and_compare_ui(client, session, cfg, monkeypatch):
     from app.services.ai.local import draft_summaries as draft
 
-    cfg.file.ai.mode = "local"
-    e = collect_from_fixture(session, cfg, RUN_DATE).edition
+    e = reviewed_edition(session, cfg)
     fake = FakeOllama(models=["qwen3:4b", "qwen3:8b"])
     monkeypatch.setattr("app.routes.summaries.OllamaClient", lambda c, model=None: fake.client(cfg, model))
     draft(session, cfg, e, client=fake.client(cfg))
@@ -342,3 +348,59 @@ def test_bulk_redraft_respects_an_explicit_draft_choice(session, cfg, edition):
                     redraft=True, article_ids={a.id})
     use_draft(session, a, "qwen3:4b")  # PR deliberately prefers the 4B version
     assert not can_redraft(a, "qwen3:8b")  # bulk re-draft with 8B leaves that choice alone
+
+
+def test_drafting_waits_until_every_article_is_reviewed(session, cfg):
+    """Nothing is drafted while articles await a decision; afterwards only included ones are drafted."""
+    cfg.file.ai.mode = "local"
+    e = collect_from_fixture(session, cfg, RUN_DATE).edition
+    fake = FakeOllama()
+    run = draft_summaries(session, cfg, e, client=fake.client(cfg))
+    assert run.drafted == 0 and "still need" in run.stopped and not fake.chat_payloads
+
+    first, *rest = [a for a in e.articles if a.review_status == "pending"]
+    decide_article(session, first, include=False, reason="Not about the Seahawks")
+    include_remaining(session, e)
+    run = draft_summaries(session, cfg, e, client=fake.client(cfg))
+    assert run.drafted == len([a for a in rest if a.has_body]) and not run.stopped
+    assert not first.summary_bullets and not first.ai_drafts  # the excluded article cost no model time
+
+
+def test_summaries_page_gates_on_review(client, session, cfg, monkeypatch):
+    cfg.file.ai.mode = "local"
+    e = collect_from_fixture(session, cfg, RUN_DATE).edition
+    fake = FakeOllama()
+    monkeypatch.setattr("app.routes.summaries.OllamaClient", lambda c, model=None: fake.client(cfg, model))
+    page = client.get(f"/e/{e.id}/summaries").text
+    assert "Start generating summaries" in page and "Finish reviewing first" in page
+    assert 'type="button" disabled>Start generating summaries' in page
+
+    started = []
+    monkeypatch.setattr("app.services.runner.start_summaries", lambda *a, **k: started.append(a) or True)
+    r = client.post(f"/e/{e.id}/summaries/draft", data={"model": "qwen3:4b", "mode": "missing"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and "Review+the+remaining" in r.headers["location"].replace("%20", "+")
+    assert started == []
+
+
+def test_collection_does_not_start_drafting(monkeypatch, cfg):
+    """Even with the old auto_after_collection: true in config, collecting never starts the model."""
+    import threading
+
+    from app.services import runner
+
+    cfg.file.ai.mode = "local"
+    cfg.file.ai.local.auto_after_collection = True
+    calls, done = [], threading.Event()
+    from types import SimpleNamespace
+
+    result = SimpleNamespace(edition=SimpleNamespace(status="ready", id=1))
+    monkeypatch.setattr("app.services.collection.collect_live", lambda *a, **k: done.set() or result)
+    monkeypatch.setattr(runner, "_draft", lambda *a, **k: calls.append(a))
+    assert runner.start_collection(RUN_DATE)
+    assert done.wait(5)
+    for _ in range(50):
+        if not runner.is_running():
+            break
+        threading.Event().wait(0.05)
+    assert calls == []

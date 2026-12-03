@@ -82,9 +82,11 @@ winget install --id Ollama.Ollama -e
 ollama pull qwen3:4b
 ```
 
-Then set `ai.mode: local` in `config\config.yaml`. Drafts are written automatically after each
-collection (or click **Draft summaries now** on the Summaries step). They appear one by one and are
-tagged *AI draft* until you edit them.
+Then set `ai.mode: local` in `config\config.yaml`. Once every article has an include or exclude
+decision, open the Summaries step and click **Start generating summaries**. Only the articles you
+included are drafted, so nothing is spent on ones you drop. (Until review is finished the button is
+greyed out with a link back to the review.) Drafts appear one by one and are tagged *AI draft* until
+you edit them.
 
 - Every draft passes the same checks as a pasted answer: exact bullet count, length limits, and
   valid output. Bad replies are retried once, then listed for you to write by hand.
