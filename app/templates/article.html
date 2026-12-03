@@ -56,7 +56,7 @@
   </article>
 
   <aside class="decide-panel" id="decide">
-    <div class="panel sticky">
+    <div class="panel">
       <div class="decide-status"><span class="muted small">Status</span> {{ state_pill(a) }}</div>
       {% if a.card_state in ('excluded', 'filtered') and a.exclusion_reason %}<p class="small muted">Reason: {{ a.exclusion_reason }}</p>{% endif %}
       {% if a.include_overridden and a.included %}<p class="small muted">You included this even though it was filtered out automatically.</p>{% endif %}
@@ -95,6 +95,50 @@
         </div>
       </form>
     </div>
+
+    {% if local %}
+    <div class="panel" id="drafts">
+      <h2 class="panel-title">AI drafts by model</h2>
+      {% if drafting %}
+      <div class="progress-block" data-poll="/api/e/{{ edition.id }}/draft-status">
+        <div class="progress"><div class="progress-fill indeterminate" data-progress-fill></div></div>
+        <p class="small muted" data-progress-text>Drafting with {{ local.job.model }}…</p>
+      </div>
+      {% endif %}
+      {% if drafts %}
+      <div class="draft-compare">
+        {% for m, d in drafts|dictsort %}
+        {% set in_use = (a.ai_model == m and not pr_edited) %}
+        <div class="draft-card {{ 'active' if in_use }}">
+          <div class="draft-head"><b>{{ m }}</b>
+            <span class="muted">{{ ((d.ms / 1000)|round|int ~ ' s') if d.ms else '' }}{% if d.relevant == false %} · flagged not relevant{% endif %}</span></div>
+          <ul>{% for b in d.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+          {% if in_use %}<span class="ai-tag">In use</span>
+          {% else %}
+          <form method="post" action="/e/{{ edition.id }}/article/{{ a.id }}/use-draft" {% if pr_edited %}data-confirm="Replace your edited summary with the {{ m }} draft?"{% endif %}>
+            <input type="hidden" name="model" value="{{ m }}"><input type="hidden" name="tab" value="{{ tab }}">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ 'Replace my version with this' if pr_edited else 'Use this draft' }}</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="small muted">No AI drafts yet for this article.</p>
+      {% endif %}
+      {% if local.status.reachable and local.installed and not drafting %}
+      <form method="post" action="/e/{{ edition.id }}/article/{{ a.id }}/draft" class="inline-form">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <select name="model" aria-label="Model">
+          {% for m in local.installed %}<option value="{{ m }}" {% if m == local.model or m == local.model ~ ':latest' %}selected{% endif %}>{{ m }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-secondary btn-sm" type="submit" {% if local.busy %}disabled{% endif %}>Draft with this model</button>
+      </form>
+      {% if local.busy %}<p class="small muted">Another drafting or collection job is running — reload this page when it finishes.</p>{% endif %}
+      <p class="small muted">Adds that model's version for comparison{% if not pr_edited %} and uses it{% endif %}. {% if pr_edited %}Your edited summary stays in place unless you pick a draft above.{% endif %}</p>
+      {% endif %}
+    </div>
+    {% endif %}
     {% endif %}
   </aside>
 </div>

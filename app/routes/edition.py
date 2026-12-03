@@ -9,6 +9,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.services import runner
+from app.services.ai.local import drafts_of, pr_edited, use_draft
 from app.services.collection import retry_article
 from app.services.editions import decide_article, include_remaining, save_summary
 from app.settings import get_config
@@ -69,15 +71,44 @@ def _next_pending(edition, after):
 
 @router.get("/e/{edition_id}/article/{article_id}")
 def article_page(request: Request, edition_id: int, article_id: int, tab: str = "all", msg: str | None = None,
-                 error: str | None = None, db: Session = Depends(get_db)):
+                 error: str | None = None, model: str | None = None, db: Session = Depends(get_db)):
     e = edition_or_404(db, edition_id)
     a = article_or_404(db, e, article_id)
     pos, count, prev_a, next_a = _neighbours(e, a, tab)
+    from app.routes.summaries import local_context
+
+    local = local_context(e, model) if a.included and a.has_body else None
+    drafting = bool(local and local["job"] and a.id in local["job"].get("article_ids", []))
     return templates.TemplateResponse(request, "article.html", {
         "edition": e, "a": a, "p": progress_for(e), "tab": tab, "pos": pos, "count": count,
         "prev_a": prev_a, "next_a": next_a, "msg": msg, "error": error, "step": "review",
-        "cfg": get_config(),
+        "cfg": get_config(), "local": local, "drafts": drafts_of(a), "pr_edited": pr_edited(a),
+        "drafting": drafting,
     })
+
+
+@router.post("/e/{edition_id}/article/{article_id}/draft")
+def draft_one(edition_id: int, article_id: int, model: str = Form(""), tab: str = Form("all"),
+              db: Session = Depends(get_db)):
+    """Draft (or re-draft for comparison) this one article with the chosen local model."""
+    e = edition_or_404(db, edition_id)
+    a = article_or_404(db, e, article_id)
+    back = f"/e/{edition_id}/article/{article_id}?tab={tab}&model={quote(model)}"
+    if not runner.start_summaries(e.id, model=model or None, redraft=True, article_ids={a.id}):
+        return RedirectResponse(back + "&error=" + quote("Another job is running - try again when it finishes."),
+                                status_code=303)
+    return RedirectResponse(back + "#summary", status_code=303)
+
+
+@router.post("/e/{edition_id}/article/{article_id}/use-draft")
+def use_model_draft(edition_id: int, article_id: int, model: str = Form(...), tab: str = Form("all"),
+                    db: Session = Depends(get_db)):
+    e = edition_or_404(db, edition_id)
+    a = article_or_404(db, e, article_id)
+    ok = use_draft(db, a, model)
+    msg = f"Now using the {model} draft." if ok else "That draft no longer exists."
+    return RedirectResponse(f"/e/{edition_id}/article/{article_id}?tab={tab}&msg={quote(msg)}#summary",
+                            status_code=303)
 
 
 @router.post("/e/{edition_id}/article/{article_id}/decide")

@@ -104,10 +104,12 @@ def get_or_create_edition(session: Session, cfg: Config, run_date: date, mode: s
 
 
 def _previously_processed(session: Session, canonical: str, run_date: date) -> str | None:
+    """Any URL already handled in an earlier edition (included OR excluded by PR) is not new coverage,
+    even if the outlet later bumps its publish time. It stays visible under "Filtered out"."""
     row = session.execute(
         select(Edition.run_date)
         .join(Article, Article.edition_id == Edition.id)
-        .where(Article.canonical_url == canonical, Edition.run_date < run_date, Article.included.is_(True))
+        .where(Article.canonical_url == canonical, Edition.run_date < run_date)
         .order_by(Edition.run_date.desc())
     ).first()
     return row[0].isoformat() if row else None

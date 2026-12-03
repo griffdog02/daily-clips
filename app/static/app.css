@@ -87,6 +87,8 @@ label.check, label.radio { display: flex; gap: 8px; align-items: center; padding
 .page-title { font-size: 1.6rem; margin-bottom: 4px; }
 .lead-sm { margin-top: 0; margin-bottom: 18px; }
 .sticky { position: sticky; top: 16px; }
+/* The whole decision column stays in view and scrolls on its own, so no panel slides over another. */
+.decide-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; padding-bottom: 4px; }
 .row-between { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
 
 /* Home hero */
@@ -218,6 +220,15 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid #c8d1db; border-b
 .stats dd { margin: 2px 0 0; font-size: 1.5rem; font-weight: 700; }
 .stats dd small { font-size: .8rem; font-weight: 600; }
 .local-ai { border-left: 5px solid #2b579a; }
+select { padding: 7px 10px; border: 1px solid #c9d3de; border-radius: 9px; font: inherit; background: #fff; }
+.model-pick { margin-top: 4px; }
+.model-table { margin-top: 12px; }
+.model-table tr.current td { background: #f2f6fc; }
+.draft-compare { display: grid; gap: 10px; margin-top: 10px; }
+.draft-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fbfcfd; }
+.draft-card.active { border-color: #9db7e0; background: #f2f6fc; }
+.draft-card ul { margin: 6px 0; padding-left: 18px; font-size: .9rem; }
+.draft-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .85rem; }
 .local-head { display: flex; gap: 10px; align-items: flex-start; }
 .local-head .status-dot { margin-top: 8px; }
 .local-ai .progress-block { margin: 6px 0 4px; }
@@ -255,7 +266,7 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid #c8d1db; border-b
 
 @media (max-width: 560px) { .topbar { gap: 10px; padding: 0 12px; } .mainnav a { padding: 6px 8px; } .brand-mark { display: none; } }
 @media (max-width: 900px) {
-  .article-layout { grid-template-columns: 1fr; } .sticky { position: static; }
+  .article-layout { grid-template-columns: 1fr; } .sticky, .decide-panel { position: static; max-height: none; }
   .ai-steps { grid-template-columns: 1fr; }
   .reader { padding: 20px; } .hero { padding: 26px 22px; }
   .stepper { flex-direction: column; }

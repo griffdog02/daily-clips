@@ -73,9 +73,23 @@ tagged *AI draft* until you edit them.
 - Quotes are taken word-for-word from the article itself, not from the model.
 - The model never overwrites a summary you wrote, and never excludes an article. If it thinks an
   article isn't relevant, it flags it for you.
-- The Summaries page and processing report show how many drafts you rewrote and the average
-  seconds per article. Use these numbers to judge whether the model is good enough, or to try a
-  bigger one (`ai.local.model`, e.g. `qwen3:8b`).
+- High-stakes claims the article doesn't make (season-ending, fired, traded, suspended…) and
+  names that never appear in the article trigger one automatic retry. If they persist, the article
+  shows a "please check" note.
+
+### Comparing models
+
+Any model you've downloaded with `ollama pull` appears in the **Model** dropdown on the Summaries
+step. `ai.local.model` in `config\config.yaml` is the default.
+
+- **Draft N missing summaries with <model>** fills articles that have no summary yet.
+- **Re-draft N unedited with <model>** re-writes AI summaries you haven't touched with the chosen
+  model. Your edited summaries are never changed.
+- Every model's draft is kept. On an article's page, **AI drafts by model** shows them side by
+  side. **Use this draft** switches between them, and **Draft with this model** adds another.
+- The per-model table (articles drafted, in use, rewritten by you, average seconds) is the data
+  for choosing a model. From the command line, use
+  `.venv\Scripts\python -m app.jobs.run_edition --summarize --model qwen3:8b [--redraft]`.
 - If Ollama isn't running, the page says so and the copy/paste flow still works (under
   *Or use ChatGPT / Copilot instead*).
 

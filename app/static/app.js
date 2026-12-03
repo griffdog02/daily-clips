@@ -48,6 +48,12 @@
     }
   });
 
+  // Model picker: switching the dropdown reloads the page for that model.
+  document.addEventListener("change", function (ev) {
+    var form = ev.target.closest("form[data-autosubmit]");
+    if (form && ev.target.tagName === "SELECT") form.submit();
+  });
+
   // Confirm bulk actions.
   document.addEventListener("submit", function (ev) {
     var msg = ev.target.getAttribute("data-confirm");
@@ -72,9 +78,13 @@
   var poll = document.querySelector("[data-poll]");
   if (poll) {
     var fill = poll.querySelector("[data-progress-fill]"), txt = poll.querySelector("[data-progress-text]");
+    var kind = null;
     var tick = function () {
       fetch(poll.dataset.poll, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
         if (!s.running && s.status !== "collecting") { window.location.reload(); return; }
+        // Collection hands over to AI drafting: reload so the page shows the new phase.
+        if (kind && s.kind && s.kind !== kind) { window.location.reload(); return; }
+        kind = s.kind || kind;
         if (s.detail) txt.textContent = s.detail;
         if (s.total > 0) { fill.classList.remove("indeterminate"); fill.style.width = Math.round(100 * s.done / s.total) + "%"; }
         else { fill.classList.add("indeterminate"); fill.style.width = ""; }

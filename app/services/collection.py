@@ -41,7 +41,7 @@ from app.services.editions import (
 from app.services.extract import extract_article
 from app.services.feeds import FeedError, FeedItem, parse_feed
 from app.services.fetch import Fetcher
-from app.services.normalize import canonicalize_url, host_of
+from app.services.normalize import canonicalize_url, host_of, normalize_title
 from app.services.relevance import deterministic_exclusion
 from app.services.retrieval import (
     FixtureRetriever,
@@ -92,6 +92,9 @@ def apply_retrieval(article: Article, res: RetrievalResult, cfg: Config) -> None
         article.author = res.author
     if not article.published_at and res.published_at:
         article.published_at = res.published_at
+    if _is_glued_title(article.title, res.page_title):
+        # Section-page link text often glues headline + teaser + outlet name; the page has the real headline.
+        article.title = res.page_title.strip()
     warnings = cleanup.extraction_warnings(
         raw=res.raw_text or res.body,
         body=res.body,
@@ -107,12 +110,20 @@ def apply_retrieval(article: Article, res: RetrievalResult, cfg: Config) -> None
     article.warnings = warnings
 
 
+def _is_glued_title(title: str, page_title: str | None) -> bool:
+    if not page_title or len(page_title.strip()) < 15:
+        return False
+    t, p = normalize_title(title), normalize_title(page_title)
+    return t != p and len(t) > len(p) + 20 and t.startswith(p[:25])
+
+
 def _sign_in_hint(article: Article, res: RetrievalResult, browser_ok: bool) -> RetrievalResult:
     auth_source = article.source is not None and (article.source.requires_auth or article.source.retrieval == "browser")
     if res.status == "failed" and (res.needs_browser or auth_source) and res.error:
         name = article.source.name if article.source else "this publisher"
         if browser_ok:
-            res.error = f"{res.error}. The signed-in browser also couldn't load it - check the {name} sign-in."
+            res.error = (f"{res.error}. The signed-in browser also couldn't load it - check that you're "
+                         f"signed in to {name} (Sources page > Publisher sign-in).")
         else:
             res.error = f"{res.error}. Sign in to {name} on the Sources page so the app can retrieve it."
     return res
@@ -214,6 +225,14 @@ def ingest_items(
 
     for a in to_fetch:
         apply_retrieval(a, _sign_in_hint(a, results[a.id], browser_ok), cfg)
+        # Undated items (section pages) only learn their date from the article itself: re-check the window.
+        if window and a.published_at and edition.coverage_start and a.published_at < edition.coverage_start:
+            a.included = False
+            a.review_status = "auto"
+            a.exclusion_reason = (f"Published before this edition's coverage window "
+                                  f"({a.published_at:%Y-%m-%d %H:%M} UTC)")
+            if a.source and in_window[a.source.key]:
+                in_window[a.source.key] -= 1
 
     for src in {a.source for a in existing.values() if a.source}:
         src.last_checked_at = now
@@ -266,19 +285,28 @@ def _fail(session: Session, edition: Edition, message: str) -> CollectionResult:
 def _browser_retry_discovery(res: SourceResult, entry: SourceEntry, browser: BrowserFetcher, max_items: int) -> None:
     collected: list[DiscoveredItem] = []
     for kind, url in res.blocked_urls:
-        page = browser.fetch(url)
-        if page.error or not page.html:
+        # Feeds: raw bytes through the signed-in session (a rendered page of a feed is Edge's XML viewer).
+        page = browser.fetch_raw(url) if kind == "feed" and hasattr(browser, "fetch_raw") else browser.fetch(url)
+        if page.error or not (page.html or getattr(page, "content", b"")):
+            res.errors.append(f"{url}: signed-in browser also failed ({page.error or 'empty page'})")
             continue
         try:
             if kind == "feed":
-                collected += parse_feed_bytes(page.html.encode("utf-8"))
+                items = parse_feed_bytes(getattr(page, "content", b"") or page.html.encode("utf-8"))
             else:
                 lp = next(p for p in entry.listing_pages if p.url == url)
-                collected += parse_listing(page.html, page.final_url or url, lp)
-            res.successes += 1
-            res.errors.append(f"{url}: retrieved via signed-in browser")
+                items = parse_listing(page.html, page.final_url or url, lp)
         except (ValueError, StopIteration):
+            res.errors.append(f"{url}: signed-in browser loaded it, but it wasn't a readable feed/page")
             continue
+        if not items:
+            # Loading *something* isn't success: a block page or changed layout yields zero articles.
+            res.errors.append(f"{url}: signed-in browser loaded the page but found no articles "
+                              "(still blocked, or the page layout changed)")
+            continue
+        collected += items
+        res.successes += 1
+        res.errors.append(f"{url}: retrieved via signed-in browser")
     finish(res, entry, collected, max_items)
 
 

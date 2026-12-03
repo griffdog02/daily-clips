@@ -42,8 +42,9 @@ class FakeOllama:
         content = json.dumps({"relevant": self.relevant, "reason": "Seahawks news", "bullets": bullets})
         return httpx.Response(200, json={"model": payload["model"], "message": {"role": "assistant", "content": content}})
 
-    def client(self, cfg) -> OllamaClient:
-        return OllamaClient(cfg.ai.local, client=httpx.Client(transport=httpx.MockTransport(self.handler)))
+    def client(self, cfg, model: str | None = None) -> OllamaClient:
+        return OllamaClient(cfg.ai.local, client=httpx.Client(transport=httpx.MockTransport(self.handler)),
+                            model=model)
 
 
 @pytest.fixture
@@ -142,15 +143,18 @@ def test_summaries_page_in_local_mode(client, session, cfg, monkeypatch):
     cfg.file.ai.mode = "local"
     e = collect_from_fixture(session, cfg, RUN_DATE).edition
     fake = FakeOllama()
-    monkeypatch.setattr("app.routes.summaries.OllamaClient", lambda c: fake.client(cfg))
+    monkeypatch.setattr("app.routes.summaries.OllamaClient", lambda c, model=None: fake.client(cfg, model))
     page = client.get(f"/e/{e.id}/summaries")
-    assert "Local AI drafts" in page.text and "Draft 2 summaries now" in page.text
+    assert "Local AI drafts" in page.text and "Draft 2 missing summaries with qwen3:4b" in page.text
     assert "Or use ChatGPT / Copilot instead" in page.text
 
     started = []
-    monkeypatch.setattr("app.services.runner.start_summaries", lambda eid: started.append(eid) or True)
-    r = client.post(f"/e/{e.id}/summaries/draft", follow_redirects=False)
-    assert r.status_code == 303 and started == [e.id]
+    monkeypatch.setattr("app.services.runner.start_summaries",
+                        lambda eid, model=None, redraft=False, article_ids=None:
+                        started.append((eid, model, redraft, article_ids)) or True)
+    r = client.post(f"/e/{e.id}/summaries/draft", data={"model": "qwen3:4b", "mode": "missing"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and started == [(e.id, "qwen3:4b", False, None)]
 
     fake.down = True
     assert "isn&#39;t running" in client.get(f"/e/{e.id}/summaries").text or \
@@ -179,6 +183,18 @@ def test_unknown_names_detects_garbled_words():
     assert unknown_names("Coach Mike Macdon't see blind to analysts' calls.", article) == ["Macdon't"]
     assert unknown_names("The Seahawks' coach Mike Macdonald backed Darnold's play.", article) == []
     assert unknown_names("The Seattle-Seahawks matchup drew analysts.", article) == []
+    assert unknown_names("Love was nominated by Seattle in December.", "The Seahawks named Love on Dec. 3.") == []
+
+
+def test_retry_tells_the_model_what_was_wrong(session, cfg, edition):
+    st = ordered_included(edition)[0]
+    risky = ["Rookie Malik Ostrander suffered a season-ending ankle injury.", "The Seahawks host a division rival on Sunday."]
+    safe = ["Rookie Malik Ostrander has six sacks this season for Seattle.", "The Seahawks host a division rival on Sunday."]
+    fake = FakeOllama(replies=[risky, safe])
+    draft_summaries(session, cfg, edition, client=fake.client(cfg), article_ids={st.id})
+    first, second = (p["messages"][1]["content"] for p in fake.chat_payloads[-2:])
+    assert "previous answer had these problems" not in first
+    assert "previous answer had these problems" in second and "ends the season" in second
 
 
 def test_suspicious_draft_retried_once_then_kept(session, cfg, edition):
@@ -199,3 +215,130 @@ def test_garbled_reply_is_retried(session, cfg, edition):
                                ["Coach Mike Macdonald kept the QB plan in place.", "Second point is fine here."]])
     draft_summaries(session, cfg, edition, client=fake.client(cfg), article_ids={ordered_included(edition)[0].id})
     assert ordered_included(edition)[0].summary_bullets[0].startswith("Coach Mike Macdonald kept")
+
+
+# ---------------------------------------------------------------- model picker / comparison
+
+BULLETS_8B = ["The 8B model wrote this first bullet about the Seahawks.", "The 8B model wrote this second bullet too."]
+
+
+def test_redraft_with_second_model_keeps_both_and_respects_edits(session, cfg, edition):
+    from app.services.ai.local import drafts_of, model_stats, use_draft
+
+    fake = FakeOllama(models=["qwen3:4b", "qwen3:8b"])
+    draft_summaries(session, cfg, edition, client=fake.client(cfg))  # default model drafts both
+    edited, untouched = ordered_included(edition)
+    save_summary(session, edited, "PR wrote this bullet by hand today.\nAnd a second handwritten bullet here.")
+
+    fake.replies = [list(BULLETS_8B), list(BULLETS_8B)]
+    run = draft_summaries(session, cfg, edition, client=fake.client(cfg, "qwen3:8b"), model="qwen3:8b",
+                          redraft=True)
+    assert run.drafted == 1  # only the unedited article is re-drafted
+    assert fake.chat_payloads[-1]["model"] == "qwen3:8b"
+    assert untouched.summary_bullets == BULLETS_8B and untouched.ai_model == "qwen3:8b"
+    assert set(drafts_of(untouched)) == {"qwen3:4b", "qwen3:8b"}  # both versions kept
+    assert edited.summary_bullets[0].startswith("PR wrote this")  # never replaced automatically
+
+    # Per-model stats: 4B still "in use" on the edited article (rewritten), 8B in use on the other.
+    stats = {s.model: s for s in model_stats(edition)}
+    assert (stats["qwen3:4b"].drafts, stats["qwen3:4b"].active, stats["qwen3:4b"].rewritten) == (2, 1, 1)
+    assert (stats["qwen3:8b"].drafts, stats["qwen3:8b"].active, stats["qwen3:8b"].rewritten) == (1, 1, 0)
+
+    # Switching back is an explicit choice.
+    assert use_draft(session, untouched, "qwen3:4b")
+    assert untouched.summary_bullets == DEFAULT_BULLETS and untouched.ai_model == "qwen3:4b"
+
+
+def test_redraft_skips_articles_already_on_that_model(session, cfg, edition):
+    fake = FakeOllama(models=["qwen3:4b", "qwen3:8b"])
+    draft_summaries(session, cfg, edition, client=fake.client(cfg))
+    calls = len(fake.chat_payloads)
+    run = draft_summaries(session, cfg, edition, client=fake.client(cfg), redraft=True)  # same model again
+    assert run.drafted == 0 and len(fake.chat_payloads) == calls
+
+
+def test_draft_with_model_not_installed_is_explained(session, cfg, edition):
+    fake = FakeOllama(models=["qwen3:4b"])
+    run = draft_summaries(session, cfg, edition, client=fake.client(cfg, "qwen3:8b"), model="qwen3:8b")
+    assert run.drafted == 0 and "ollama pull qwen3:8b" in run.stopped
+
+
+def test_picker_and_compare_ui(client, session, cfg, monkeypatch):
+    from app.services.ai.local import draft_summaries as draft
+
+    cfg.file.ai.mode = "local"
+    e = collect_from_fixture(session, cfg, RUN_DATE).edition
+    fake = FakeOllama(models=["qwen3:4b", "qwen3:8b"])
+    monkeypatch.setattr("app.routes.summaries.OllamaClient", lambda c, model=None: fake.client(cfg, model))
+    draft(session, cfg, e, client=fake.client(cfg))
+    fake.replies = [list(BULLETS_8B)]
+    a = ordered_included(e)[0]
+    draft(session, cfg, e, client=fake.client(cfg, "qwen3:8b"), model="qwen3:8b", redraft=True, article_ids={a.id})
+
+    page = client.get(f"/e/{e.id}/summaries?model=qwen3:8b")
+    assert '<option value="qwen3:8b" selected>' in page.text and "(default)" in page.text
+    assert "Re-draft 1 unedited with qwen3:8b" in page.text and "Rewritten by you" in page.text
+
+    art = client.get(f"/e/{e.id}/article/{a.id}")
+    assert "AI drafts by model" in art.text and "qwen3:4b" in art.text and "In use" in art.text
+    r = client.post(f"/e/{e.id}/article/{a.id}/use-draft", data={"model": "qwen3:4b"}, follow_redirects=False)
+    assert r.status_code == 303
+    session.expire_all()
+    assert session.get(type(a), a.id).ai_model == "qwen3:4b"
+
+    started = []
+    monkeypatch.setattr("app.services.runner.start_summaries",
+                        lambda eid, model=None, redraft=False, article_ids=None:
+                        started.append((model, redraft, article_ids)) or True)
+    client.post(f"/e/{e.id}/article/{a.id}/draft", data={"model": "qwen3:8b"})
+    assert started == [("qwen3:8b", True, {a.id})]
+
+
+def test_unsupported_risky_claims():
+    from app.services.ai.local import unsupported_claims
+
+    text = "Lock must now miss at least the next four games after being placed on injured reserve."
+    assert unsupported_claims("Lock's injury is season-ending for Seattle.", text) == ["says the injury ends the season"]
+    assert unsupported_claims("Lock was placed on IR, ending his season after three starts.", text)
+    assert unsupported_claims("Lock will miss at least four games on injured reserve.", text) == []
+    supported = text + " He could miss the remainder of the season."
+    assert unsupported_claims("Lock may miss the rest of the season.", supported) == []
+    assert unsupported_claims("The Seahawks traded Lock to Dallas.", text) == ["mentions a trade"]
+
+
+def test_risky_claim_retried_then_flagged(session, cfg, edition):
+    st = ordered_included(edition)[0]
+    risky = ["Rookie Malik Ostrander suffered a season-ending ankle injury.", "The Seahawks host a division rival on Sunday."]
+    safe = ["Rookie Malik Ostrander has six sacks this season for Seattle.", "The Seahawks host a division rival on Sunday."]
+    fake = FakeOllama(replies=[risky, safe])
+    draft_summaries(session, cfg, edition, client=fake.client(cfg), article_ids={st.id})
+    assert st.summary_bullets == safe and not any(w.startswith("AI draft") for w in st.warnings)
+
+    st2 = ordered_included(edition)[1]
+    fake2 = FakeOllama(replies=[risky, risky])
+    draft_summaries(session, cfg, edition, client=fake2.client(cfg), article_ids={st2.id})
+    assert st2.summary_bullets == risky
+    assert any("ends the season" in w and "please check" in w for w in st2.warnings)
+
+
+def test_unknown_numbers():
+    from app.services.ai.local import unknown_numbers
+
+    text = "Lock is 3-0 as the starter, threw for 1,345 yards (53%) and posted a 125.6 rating in 2026."
+    assert unknown_numbers("Lock went 4-0 as the starter.", text) == ["4-0"]
+    assert unknown_numbers("Lock is 3-0 with 1345 yards, 53% of the total and a 125.6 rating in 2026.", text) == []
+    assert unknown_numbers("He threw 2 touchdowns.", text) == []  # single digits ignored
+    assert unknown_numbers("He has a 99.9 rating.", text) == ["99.9"]
+
+
+def test_bulk_redraft_respects_an_explicit_draft_choice(session, cfg, edition):
+    from app.services.ai.local import can_redraft, use_draft
+
+    fake = FakeOllama(models=["qwen3:4b", "qwen3:8b"])
+    a = ordered_included(edition)[0]
+    draft_summaries(session, cfg, edition, client=fake.client(cfg), article_ids={a.id})
+    fake.replies = [list(BULLETS_8B)]
+    draft_summaries(session, cfg, edition, client=fake.client(cfg, "qwen3:8b"), model="qwen3:8b",
+                    redraft=True, article_ids={a.id})
+    use_draft(session, a, "qwen3:4b")  # PR deliberately prefers the 4B version
+    assert not can_redraft(a, "qwen3:8b")  # bulk re-draft with 8B leaves that choice alone

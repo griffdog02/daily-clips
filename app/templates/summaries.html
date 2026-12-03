@@ -20,6 +20,19 @@
     </div>
   </div>
 
+  {% if local.status.reachable and local.installed %}
+  <form method="get" class="inline-form model-pick" data-autosubmit>
+    <label for="model-select" class="small"><b>Model</b></label>
+    <select id="model-select" name="model">
+      {% for m in local.installed %}
+      <option value="{{ m }}" {% if m == local.model or m == local.model ~ ':latest' %}selected{% endif %}>{{ m }}{% if m == local.default_model %} (default){% endif %}</option>
+      {% endfor %}
+    </select>
+    <noscript><button class="btn btn-ghost btn-sm" type="submit">Switch</button></noscript>
+    <span class="small muted">Pick a model to draft with. Each model's drafts are kept, so you can compare them on any article.</span>
+  </form>
+  {% endif %}
+
   {% if local.job %}
   <div class="progress-block" data-poll="/api/e/{{ edition.id }}/draft-status">
     <div class="progress"><div class="progress-fill indeterminate" data-progress-fill></div></div>
@@ -27,23 +40,38 @@
     <p class="small muted">Drafts appear below as each article finishes. You can keep working on other pages.</p>
   </div>
   {% elif local.status.ok %}
-    {% if local.todo %}
-    <form method="post" action="/e/{{ edition.id }}/summaries/draft" class="inline-form">
-      <button class="btn btn-primary" type="submit" {% if local.busy %}disabled{% endif %}>Draft {{ plural(local.todo, 'summary', 'summaries') }} now</button>
-      <span class="small muted">{% if local.busy %}Another job is running — this will be available when it finishes.{% elif local.stats.avg_seconds %}About {{ (local.stats.avg_seconds * local.todo / 60)|round(0, 'ceil')|int }} min at ~{{ local.stats.avg_seconds|round|int }} s per article.{% else %}Runs in the background; drafts appear as they finish.{% endif %}</span>
-    </form>
-    {% else %}
-    <p class="small">✓ Every included article with text has a summary.</p>
-    {% endif %}
+    {% set chosen_stats = local.per_model|selectattr('model', 'equalto', local.model)|first %}
+    {% set secs = chosen_stats.avg_seconds if chosen_stats and chosen_stats.avg_seconds else none %}
+    <div class="btn-row">
+      {% if local.todo %}
+      <form method="post" action="/e/{{ edition.id }}/summaries/draft">
+        <input type="hidden" name="model" value="{{ local.model }}"><input type="hidden" name="mode" value="missing">
+        <button class="btn btn-primary" type="submit" {% if local.busy %}disabled{% endif %}>Draft {{ plural(local.todo, 'missing summary', 'missing summaries') }} with {{ local.model }}</button>
+      </form>
+      {% endif %}
+      {% if local.redraftable %}
+      <form method="post" action="/e/{{ edition.id }}/summaries/draft" data-confirm="Re-draft {{ local.redraftable }} unedited AI summaries with {{ local.model }}? Your edited summaries are never touched, and the other model's drafts stay available on each article.">
+        <input type="hidden" name="model" value="{{ local.model }}"><input type="hidden" name="mode" value="redraft">
+        <button class="btn btn-secondary" type="submit" {% if local.busy %}disabled{% endif %}>Re-draft {{ local.redraftable }} unedited with {{ local.model }}</button>
+      </form>
+      {% endif %}
+      {% if not local.todo and not local.redraftable %}<p class="small">✓ Every included article with text has a summary{% if local.per_model|length > 0 %} from {{ local.model }} or edited by you{% endif %}.</p>{% endif %}
+    </div>
+    <p class="small muted">{% if local.busy %}Another job is running — buttons work again when it finishes.{% elif secs and (local.todo or local.redraftable) %}About {{ (secs * (local.todo + local.redraftable) / 60)|round(0, 'ceil')|int }} min at ~{{ secs|round|int }} s per article with {{ local.model }}.{% elif local.todo or local.redraftable %}Runs in the background; drafts appear as they finish.{% endif %}</p>
   {% endif %}
 
-  {% if local.stats.drafted %}
-  <dl class="stats">
-    <div><dt>Drafted by AI</dt><dd>{{ local.stats.drafted }}</dd></div>
-    <div><dt>Rewritten by you</dt><dd>{{ local.stats.rewritten }} <small class="muted">({{ local.stats.rewrite_pct }}%)</small></dd></div>
-    {% if local.stats.avg_seconds %}<div><dt>Avg time / article</dt><dd>{{ local.stats.avg_seconds|round|int }} s</dd></div>{% endif %}
-  </dl>
-  <p class="small muted">Model: {{ local.stats.model }}. "Rewritten" counts any change to the drafted bullets — it's how we'll judge whether the model is good enough.</p>
+  {% if local.per_model %}
+  <table class="table small model-table">
+    <thead><tr><th>Model</th><th>Articles drafted</th><th>In use</th><th>Rewritten by you</th><th>Avg time / article</th></tr></thead>
+    <tbody>
+    {% for s in local.per_model %}
+      <tr {% if s.model == local.model %}class="current"{% endif %}><td><b>{{ s.model }}</b></td><td>{{ s.drafts }}</td><td>{{ s.active }}</td>
+        <td>{{ s.rewritten }} <span class="muted">({{ s.rewrite_pct }}%)</span></td>
+        <td>{{ (s.avg_seconds|round|int ~ ' s') if s.avg_seconds else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="small muted">"In use" = that model's draft is the article's current summary. "Rewritten" counts any change you made to it — the number to watch when choosing a model. Compare drafts side by side on each article's page.</p>
   {% endif %}
   {% if edition.ai_errors %}
   <details class="small"><summary class="bad-text">{{ plural(edition.ai_errors|length, 'article') }} couldn't be drafted</summary>

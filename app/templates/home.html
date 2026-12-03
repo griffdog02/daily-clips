@@ -80,10 +80,12 @@
   {% else %}
   <p class="muted">Sample (fixture) edition — no live sources were checked.</p>
   {% endif %}
+  {% if not p.generated %}
   <form method="post" action="/collect" class="inline-form">
     <button class="btn btn-ghost" type="submit">Check for new articles again</button>
     <span class="muted small">Adds anything new. Your decisions and edits are kept.</span>
   </form>
+  {% endif %}
 </section>
 {% endif %}
 

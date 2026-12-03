@@ -28,6 +28,8 @@ def live(tmp_path: Path, monkeypatch):
     get_config.cache_clear()
     dbmod.dispose_engines()
     cfg = get_config()
+    # Never touch the real signed-in Edge profile from tests: only explicit fake browsers are used.
+    cfg.file.app.browser_profile_dir = tmp_path / "browser-profile"
     dbmod.run_migrations()
     web = FakeWeb(datetime.now(UTC).replace(tzinfo=None))
     with dbmod.session_factory()() as session:
@@ -135,3 +137,71 @@ def test_rss_app_mode_failure_is_explicit(live):
     cfg.file.rss.bundle_url = "https://rss.app.test/missing.xml"
     result = run(cfg, session, web)
     assert result.edition.status == "failed" and "RSS.app bundle failed" in result.errors[0]
+
+
+def test_browser_retry_that_finds_nothing_stays_blocked(live):
+    """A signed-in browser that loads a block page must not turn 'blocked' into 'OK - nothing new'."""
+    from tests.live_support import EmptyBrowser
+
+    cfg, session, web = live
+    browser = EmptyBrowser(web)
+    e = run(cfg, session, web, browser).edition
+    check = {c.source.key: c for c in e.source_checks}["blocked"]
+    assert check.status == "blocked"
+    assert "found no articles" in check.detail or "wasn't a readable feed" in check.detail
+    assert "https://blocked.test/feed" in browser.fetched
+
+
+def test_previously_excluded_article_is_not_offered_again(live):
+    """PR excluded it yesterday; the outlet bumps its timestamp; it must not come back for review."""
+    from datetime import date, timedelta
+
+    cfg, session, web = live
+    first = run(cfg, session, web).edition
+    qb = by_url(first)["https://news-a.test/seahawks/qb-signing"]
+    from app.services.editions import decide_article
+
+    decide_article(session, qb, include=False, reason="Not about the Seahawks")
+    first.run_date = first.run_date - timedelta(days=1)  # pretend that was yesterday's edition...
+    first.coverage_end = first.coverage_end - timedelta(hours=6)  # ...and the outlet later bumped the timestamp
+    session.commit()
+    today = run(cfg, session, web).edition
+    again = by_url(today)["https://news-a.test/seahawks/qb-signing"]
+    assert again.review_status == "auto" and "Previously processed" in again.exclusion_reason
+    assert date.today() >= today.run_date
+
+
+def test_section_page_item_dated_before_window_is_filtered(live):
+    """Undated section-page links only learn their date from the article: stale ones get filtered."""
+    from datetime import UTC, datetime, timedelta
+
+    from tests.live_support import article_html
+
+    cfg, session, web = live
+    old = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=4)
+    web.add("https://station.test/sports/seahawks/injury-report-wednesday", 200,
+            article_html("Seahawks injury report: center limited", "Station Staff", old))
+    # Plain HTTP can't read the page during discovery, so the date is only learned at retrieval.
+    web.add("https://station.test/sports/seahawks", 200,
+            '<a href="/sports/seahawks/injury-report-wednesday">Seahawks injury report: center limited</a>')
+    original_get = None
+    import app.services.collection as coll
+
+    original_get = coll._resolve_listing_dates
+    coll._resolve_listing_dates = lambda *a, **k: None
+    try:
+        e = run(cfg, session, web).edition
+    finally:
+        coll._resolve_listing_dates = original_get
+    inj = by_url(e)["https://station.test/sports/seahawks/injury-report-wednesday"]
+    assert inj.review_status == "auto" and "before this edition's coverage window" in inj.exclusion_reason
+
+
+def test_glued_section_title_is_replaced_by_page_headline():
+    from app.services.collection import _is_glued_title
+
+    glued = ("49ers top two QBs limited at Wednesday's practiceBrock Purdy missed Week 12 with an ankle "
+             "injury, but he returned to practice Wednesday.USA TODAY")
+    assert _is_glued_title(glued, "49ers top two QBs limited at Wednesday's practice")
+    assert not _is_glued_title("Seahawks sign veteran quarterback", "Seahawks sign veteran quarterback")
+    assert not _is_glued_title("Seahawks sign veteran quarterback Nick Mullens today", "Totally different page title")

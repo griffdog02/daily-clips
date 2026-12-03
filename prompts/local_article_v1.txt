@@ -8,6 +8,10 @@ Rules for bullets:
   unless the article attributes them to a named person or outlet ("Coach X said...").
 - Never state an outcome, number, date, or opponent that is not written in the article. If the article
   says "at least four games", do not say "season-ending". When unsure, leave the detail out.
+- Keep every person's role exactly as the article states it (starter vs. backup, coach vs. coordinator,
+  player vs. former player). Do not swap or guess roles.
+- Keep the article's level of certainty. If it says something "might", "could", or "may" happen, or is
+  the writer's analysis, say so ("The analysis suggests..."); never turn speculation into fact.
 - Each bullet is a complete sentence that starts with a capital letter and ends with a period.
 - Lead with the most important news for the Seahawks (roster moves, injuries, games, quotes from
   players/coaches, business news).

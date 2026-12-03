@@ -103,6 +103,20 @@ class FakeBrowser:
                                                       "Sub Scriber", self.web.now), status=200, final_url=url)
         return BrowserPage(url, error="not found")
 
+    def fetch_raw(self, url: str) -> BrowserPage:
+        page = self.fetch(url)
+        if page.html:
+            page.content = page.html.encode("utf-8")
+        return page
+
+
+class EmptyBrowser(FakeBrowser):
+    """Signed in, but the publisher still serves a page with no articles (e.g. a block page)."""
+
+    def fetch(self, url: str) -> BrowserPage:
+        self.fetched.append(url)
+        return BrowserPage(url, html="<html><body>Access denied</body></html>", status=200, final_url=url)
+
 
 SOURCES_YAML = """sources:
   - key: news_a

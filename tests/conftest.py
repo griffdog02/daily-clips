@@ -27,6 +27,7 @@ def cfg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Config]:
     get_config.cache_clear()
     dbmod.dispose_engines()
     config = get_config()
+    config.file.app.browser_profile_dir = tmp_path / "browser-profile"  # never the real signed-in profile
     dbmod.run_migrations()
     yield config
     dbmod.dispose_engines()

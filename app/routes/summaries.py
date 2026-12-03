@@ -20,7 +20,14 @@ from app.services.ai.manual import (
     save_package,
 )
 from app.services import runner
-from app.services.ai.local import OllamaClient, draft_stats, needs_draft
+from app.services.ai.local import (
+    OllamaClient,
+    can_redraft,
+    draft_stats,
+    model_key,
+    model_stats,
+    needs_draft,
+)
 from app.services.editions import ordered_included, save_themes
 from app.settings import REPO_ROOT, get_config
 from app.web import edition_or_404, progress_for, templates
@@ -42,28 +49,47 @@ def _friendly(issue: dict) -> dict:
     return {"scope": issue["scope"], "message": msg}
 
 
-def _render(request, e, *, ids=None, issues=None, pasted="", msg=None, error=None, theme_rows=None, status_code=200):
+def local_context(e, model: str | None = None) -> dict | None:
+    """Local-AI panel data: chosen model (picker), installed models, progress, per-model stats."""
+    cfg = get_config()
+    if cfg.ai.mode != "local":
+        return None
+    probe = OllamaClient(cfg.ai.local)
+    try:
+        installed = probe.status().installed_models
+    finally:
+        probe.close()
+    chosen = model if model and model_key(model) in installed else cfg.ai.local.model
+    client = OllamaClient(cfg.ai.local, model=chosen)
+    try:
+        status = client.status()
+    finally:
+        client.close()
+    job = runner.current()
+    eligible = eligible_articles(e)
+    return {
+        "status": status,
+        "model": chosen,
+        "default_model": cfg.ai.local.model,
+        "installed": installed,
+        "stats": draft_stats(e),
+        "per_model": model_stats(e),
+        "todo": sum(1 for a in eligible if needs_draft(a)),
+        "redraftable": sum(1 for a in eligible if can_redraft(a, chosen)),
+        "job": job if job and job.get("kind") == "summaries" and job.get("edition_id") == e.id else None,
+        "busy": runner.is_running(),
+    }
+
+
+def _render(request, e, *, ids=None, issues=None, pasted="", msg=None, error=None, theme_rows=None,
+            status_code=200, model=None):
     cfg = get_config()
     selected = set(ids) if ids else None
     rows = theme_rows if theme_rows is not None else [(t.theme, "\n".join(t.bullets)) for t in e.themes]
     rows = rows + [("", "")] * max(0, cfg.processing.max_themes - len(rows))
     parts = build_parts(e, cfg, selected)
     has_summaries = any(a.summary_bullets for a in ordered_included(e))
-    local = None
-    if cfg.ai.mode == "local":
-        client = OllamaClient(cfg.ai.local)
-        try:
-            status = client.status()
-        finally:
-            client.close()
-        job = runner.current()
-        local = {
-            "status": status,
-            "stats": draft_stats(e),
-            "todo": sum(1 for a in eligible_articles(e) if needs_draft(a)),
-            "job": job if job and job.get("kind") == "summaries" and job.get("edition_id") == e.id else None,
-            "busy": runner.is_running(),
-        }
+    local = local_context(e, model)
     return templates.TemplateResponse(request, "summaries.html", {
         "edition": e, "p": progress_for(e), "cfg": cfg, "step": "summaries", "local": local,
         "articles": ordered_included(e), "eligible": eligible_articles(e), "selected": selected,
@@ -77,26 +103,29 @@ def _render(request, e, *, ids=None, issues=None, pasted="", msg=None, error=Non
 
 @router.get("/e/{edition_id}/summaries")
 def summaries(request: Request, edition_id: int, ids: list[int] | None = None, msg: str | None = None,
-              db: Session = Depends(get_db)):
-    return _render(request, edition_or_404(db, edition_id), ids=ids, msg=msg)
+              model: str | None = None, db: Session = Depends(get_db)):
+    return _render(request, edition_or_404(db, edition_id), ids=ids, msg=msg, model=model)
 
 
 @router.post("/e/{edition_id}/summaries/draft")
-def draft_now(edition_id: int, db: Session = Depends(get_db)):
+def draft_now(edition_id: int, model: str = Form(""), mode: str = Form("missing"), db: Session = Depends(get_db)):
     e = edition_or_404(db, edition_id)
     if get_config().ai.mode != "local":
         return RedirectResponse(f"/e/{edition_id}/summaries", status_code=303)
-    if not runner.start_summaries(e.id):
-        return RedirectResponse(f"/e/{edition_id}/summaries?msg={quote('Another job is running - try again when it finishes.')}",
+    back = f"/e/{edition_id}/summaries?model={quote(model)}" if model else f"/e/{edition_id}/summaries"
+    if not runner.start_summaries(e.id, model=model or None, redraft=mode == "redraft"):
+        sep = "&" if "?" in back else "?"
+        return RedirectResponse(f"{back}{sep}msg={quote('Another job is running - try again when it finishes.')}",
                                 status_code=303)
-    return RedirectResponse(f"/e/{edition_id}/summaries", status_code=303)
+    return RedirectResponse(back, status_code=303)
 
 
 @router.get("/api/e/{edition_id}/draft-status")
 def draft_status(edition_id: int):
     job = runner.current()
     if job and job.get("kind") == "summaries" and job.get("edition_id") == edition_id:
-        return {"running": True, "status": "drafting", "detail": job.get("text"),
+        return {"running": True, "status": "drafting", "detail": job.get("text"), "model": job.get("model"),
+                "article_ids": job.get("article_ids", []),
                 "done": job.get("done", 0), "total": job.get("total", 0)}
     return {"running": False, "status": "idle", "detail": None, "done": 0, "total": 0}
 

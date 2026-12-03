@@ -36,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--generate", action="store_true", help="Generate DOCX/HTML/TXT/report")
     ap.add_argument("--summarize", action="store_true",
                     help="Draft summaries with the local AI model (also automatic after --live in local mode)")
+    ap.add_argument("--model", help="Local model to draft with, e.g. qwen3:8b (default: ai.local.model)")
+    ap.add_argument("--redraft", action="store_true",
+                    help="Also re-draft unedited AI summaries written by a different model (for comparison)")
     ap.add_argument("--demo", action="store_true", help="--fixture + sample AI response + --generate")
     args = ap.parse_args(argv)
 
@@ -96,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.summarize or auto:
             from app.services.ai.local import draft_stats, draft_summaries
 
-            run = draft_summaries(session, cfg, edition,
+            run = draft_summaries(session, cfg, edition, model=args.model, redraft=args.redraft,
                                   progress=lambda text, done, total: print(f"  {text}", flush=True))
             if run.stopped:
                 print(f"Local AI stopped: {run.stopped}", file=sys.stderr)

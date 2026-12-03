@@ -111,9 +111,16 @@ class LocalStatus:
         return f"Connected - using {self.model} on this computer."
 
 
+def model_key(name: str) -> str:
+    return name if ":" in name else f"{name}:latest"
+
+
 class OllamaClient:
-    def __init__(self, cfg: LocalAISection, client: httpx.Client | None = None):
+    """`model` overrides ai.local.model (the model picker); the config value stays the default."""
+
+    def __init__(self, cfg: LocalAISection, client: httpx.Client | None = None, model: str | None = None):
         self.cfg = cfg
+        self.model = model or cfg.model
         self.client = client or httpx.Client(timeout=cfg.timeout_seconds)
 
     def close(self) -> None:
@@ -124,14 +131,13 @@ class OllamaClient:
             r = self.client.get(f"{self.cfg.endpoint}/api/tags", timeout=5)
             r.raise_for_status()
         except (httpx.HTTPError, ValueError) as exc:
-            return LocalStatus(False, False, self.cfg.model, error=type(exc).__name__)
-        names = [m.get("name", "") for m in r.json().get("models", [])]
-        wanted = self.cfg.model if ":" in self.cfg.model else f"{self.cfg.model}:latest"
-        return LocalStatus(True, wanted in names, self.cfg.model, installed_models=names)
+            return LocalStatus(False, False, self.model, error=type(exc).__name__)
+        names = sorted(m.get("name", "") for m in r.json().get("models", []) if m.get("name"))
+        return LocalStatus(True, model_key(self.model) in names, self.model, installed_models=names)
 
     def chat_json(self, system: str, user: str, schema: dict) -> tuple[dict, str]:
         payload = {
-            "model": self.cfg.model,
+            "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
             "format": schema,
@@ -154,7 +160,7 @@ class OllamaClient:
         content = (r.json().get("message") or {}).get("content", "")
         content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
         try:
-            return json.loads(content), r.json().get("model", self.cfg.model)
+            return json.loads(content), r.json().get("model", self.model)
         except ValueError as exc:
             raise LocalAIError("The model's reply wasn't valid JSON") from exc
 
@@ -173,15 +179,72 @@ _SKIP_WORDS = {"The", "This", "That", "These", "Those", "After", "Before", "With
                "Coach", "Quarterback", "Safety", "Running", "General", "According", "Both", "Also"}
 
 
+# Always fine in a Seahawks clip even if this article happens not to use them.
+_ALWAYS_KNOWN = {"Seattle", "Seahawks", "Hawks", "NFL", "NFC", "AFC", "West"}
+_MONTHS = {m: m[:3] for m in ("January", "February", "March", "April", "June", "July", "August",
+                              "September", "October", "November", "December")}
+_DAYS = {d: d[:3] for d in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")}
+
+
 def unknown_names(bullet: str, article_text: str) -> list[str]:
     """Capitalized words in a bullet that never appear in the article: usually a garbled name
-    ("Macdon't") or an invented detail. Possessives and sentence-start filler are ignored."""
+    ("Macdon't") or an invented detail. Possessives, sentence-start filler, team names, and
+    abbreviated months/days ("December" vs "Dec.") are not flagged."""
     text = normalize_quotes(article_text).lower()
+    for full, short in {**_MONTHS, **_DAYS}.items():
+        if re.search(rf"\b{short.lower()}\b", text):
+            text += f" {full.lower()}"
+    for w in _ALWAYS_KNOWN:
+        text += f" {w.lower()}"
     out = []
     for word in re.findall(r"\b[A-Z][\w'’-]{3,}", normalize_quotes(bullet)):
         parts = [re.sub(r"('s|s')$", "", p) for p in word.split("-") if p]  # "Seahawks-Rams" -> both
         if any(p not in _SKIP_WORDS and len(p) > 2 and p.lower() not in text for p in parts):
             out.append(word)
+    return out
+
+
+# High-stakes claims small models like to invent. Each is allowed only if the article supports it.
+# (bullet pattern, article pattern that must be present, plain-English label)
+RISKY_CLAIMS: list[tuple[str, str, str]] = [
+    (r"season[- ]ending|end(?:s|ing|ed)? (?:his|her|their) season|out for the (?:rest of the )?season|"
+     r"\b(?:miss(?:es|ing)?|out|sideline[ds]?|lost|done|shut down)\b[^.]{0,40}\b(?:rest|remainder) of the season",
+     r"season[- ]ending|out for the (?:rest of the )?season|rest of the season|remainder of the season|"
+     r"end(?:s|ing|ed)? (?:his|her|their) season|for the season",
+     "says the injury ends the season"),
+    (r"career[- ]ending|\bretir(?:e|es|ed|ing|ement)\b", r"career[- ]ending|retir", "mentions retirement/career-ending"),
+    (r"\bfired\b|\bdismissed\b|\bterminated\b", r"\bfired\b|\bdismissed\b|\bterminated\b|\bfire\b", "says someone was fired"),
+    (r"\btraded\b|\btrade\b", r"\btrade", "mentions a trade"),
+    (r"\bsuspend(?:ed|s|sion)\b", r"suspen", "mentions a suspension"),
+    (r"\barrest(?:ed|s)?\b|\bcharged\b", r"arrest|charged", "mentions an arrest/charge"),
+    (r"\btorn\b|\btear\b|\bACL\b|\bfracture", r"\btorn\b|\btear\b|\bACL\b|fracture", "names a specific serious injury"),
+]
+
+
+def unsupported_claims(bullet: str, article_text: str) -> list[str]:
+    """Risky claims in a bullet that the article never makes (deterministic, model-agnostic)."""
+    b, text = normalize_quotes(bullet).lower(), normalize_quotes(article_text).lower()
+    return [label for claim, support, label in RISKY_CLAIMS
+            if re.search(claim, b, re.IGNORECASE) and not re.search(support, text, re.IGNORECASE)]
+
+
+_NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?(?:[-–]\d+)?%?")
+
+
+def unknown_numbers(bullet: str, article_text: str) -> list[str]:
+    """Numbers, scores, records and percentages in a bullet that never appear in the article
+    (e.g. "went 4-0" when the article says 3-0). Thousands separators and dash styles are ignored."""
+    def norm(s: str) -> str:
+        return normalize_quotes(s).replace(",", "").replace("–", "-")
+
+    text = norm(article_text)
+    out = []
+    for raw in _NUMBER_RE.findall(norm(bullet)):
+        n = raw.rstrip("%")
+        if len(n) == 1:
+            continue  # single digits are usually counts phrased differently ("2 interceptions" vs "two")
+        if not re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", text):
+            out.append(raw)
     return out
 
 
@@ -231,9 +294,15 @@ def draft_article(client: OllamaClient, a: Article, cfg: Config) -> tuple[dict, 
     """Ask the model, then validate exactly like a pasted answer. One retry on a bad reply."""
     bullets_n = cfg.bullets_per_article
     last_error = "unknown error"
+    feedback: list[str] = []
     for attempt in (1, 2):
         started = time.monotonic()
-        reply, model = client.chat_json(system_prompt(cfg), user_prompt(a, cfg), article_schema(bullets_n))
+        prompt = user_prompt(a, cfg)
+        if feedback:
+            # Targeted retry: tell the model exactly what was wrong instead of asking blindly again.
+            prompt += ("\n\nYour previous answer had these problems:\n- " + "\n- ".join(feedback[:5]) +
+                       "\nWrite the bullets again, fixing these problems. Use only facts written in the article.")
+        reply, model = client.chat_json(system_prompt(cfg), prompt, article_schema(bullets_n))
         elapsed_ms = int((time.monotonic() - started) * 1000)
         summary = {
             "articleId": a.id,
@@ -252,12 +321,22 @@ def draft_article(client: OllamaClient, a: Article, cfg: Config) -> tuple[dict, 
         )
         broken = [b for b in summary["bullets"] if not _looks_complete(b)]
         source = f"{a.title}\n{a.outlet}\n{a.author or ''}\n{a.body_text or ''}"
-        suspicious = [w for b in summary["bullets"] for w in unknown_names(b, source)]
-        if result.ok and not broken and (not suspicious or attempt == 2):
-            # A second suspicious answer is kept rather than lost: PR reviews every draft anyway.
+        suspicious = [w for b in summary["bullets"] for w in unknown_names(b, source) + unknown_numbers(b, source)]
+        claims = [c for b in summary["bullets"] for c in unsupported_claims(b, source)]
+        if result.ok and not broken and ((not suspicious and not claims) or attempt == 2):
+            # A second doubtful answer is kept rather than lost, with a visible warning for PR.
+            summary["warnings"] = [f"AI draft {c}, but the article doesn't - please check" for c in claims]
+            if suspicious:
+                summary["warnings"].append(f"AI draft uses names or numbers not found in the article "
+                                           f"({', '.join(suspicious[:3])}) - please check")
             return summary, model, elapsed_ms
-        if suspicious and result.ok and not broken:
-            log.info("local_ai_retry article=%s unknown_words=%s", a.id, suspicious[:5])
+        feedback = [i.message for i in result.issues]
+        feedback += [f'This bullet is garbled or incomplete: "{b}"' for b in broken]
+        feedback += [f'"{w}" does not appear in the article - use only names and numbers written in it'
+                     for w in suspicious[:3]]
+        feedback += [f"A bullet {c}, but the article does not say that" for c in claims]
+        if (suspicious or claims) and result.ok and not broken:
+            log.info("local_ai_retry article=%s unknown_words=%s claims=%s", a.id, suspicious[:5], claims)
             continue
         problems = [i.message for i in result.issues]
         if broken:
@@ -265,6 +344,58 @@ def draft_article(client: OllamaClient, a: Article, cfg: Config) -> tuple[dict, 
         last_error = "; ".join(problems)
         log.info("local_ai_retry article=%s attempt=%s issues=%s", a.id, attempt, last_error)
     raise LocalAIError(f"The model's answer didn't pass checks: {last_error}")
+
+
+def drafts_of(a: Article) -> dict[str, dict]:
+    """All model drafts for an article (older rows only have the single active draft)."""
+    drafts = dict(a.ai_drafts or {})
+    if not drafts and a.ai_draft_bullets and a.ai_model:
+        drafts[a.ai_model] = {"bullets": list(a.ai_draft_bullets), "ms": a.ai_duration_ms,
+                              "relevant": a.ai_status != "not_relevant", "reason": a.relevance_reason}
+    return drafts
+
+
+def pr_edited(a: Article) -> bool:
+    """PR has written or changed the summary by hand: automation must never replace it."""
+    if not a.summary_bullets:
+        return False
+    return not a.ai_draft_bullets or a.summary_bullets != a.ai_draft_bullets
+
+
+def can_redraft(a: Article, model: str) -> bool:
+    """An unedited AI summary from a different model that doesn't have this model's version yet.
+    (If it already has one, PR may have deliberately picked the other draft - don't undo that.)"""
+    if not a.ai_draft_bullets or pr_edited(a) or model_key(a.ai_model or "") == model_key(model):
+        return False
+    return not any(model_key(m) == model_key(model) for m in drafts_of(a))
+
+
+AI_WARNING_PREFIX = "AI draft "
+
+
+def _activate(a: Article, model: str, d: dict) -> None:
+    a.summary_bullets = list(d["bullets"])
+    a.ai_draft_bullets = list(d["bullets"])
+    a.ai_model, a.ai_duration_ms = model, d.get("ms")
+    a.relevance_reason = d.get("reason")
+    a.ai_status = "imported" if d.get("relevant", True) else "not_relevant"
+    a.summary_edited_at = None
+    # Replace any warnings about a previous AI draft with this draft's own.
+    kept = [w for w in (a.warnings or []) if not w.startswith(AI_WARNING_PREFIX)]
+    a.warnings = kept + list(d.get("warnings") or [])
+
+
+def use_draft(session: Session, a: Article, model: str) -> bool:
+    """PR picks a model's draft as the article's summary (explicit choice, so it may replace edits)."""
+    d = drafts_of(a).get(model)
+    if not d:
+        return False
+    a.ai_drafts = drafts_of(a)
+    _activate(a, model, d)
+    mark_edited(a.edition)
+    refresh_status(a.edition)
+    session.commit()
+    return True
 
 
 def draft_summaries(
@@ -275,11 +406,18 @@ def draft_summaries(
     client: OllamaClient | None = None,
     progress: Progress | None = None,
     article_ids: set[int] | None = None,
+    model: str | None = None,
+    redraft: bool = False,
 ) -> DraftRun:
-    """Draft bullets for every included article that has text and no summary yet."""
+    """Draft bullets for every included article with text and no summary yet.
+    redraft=True also re-drafts AI summaries from *other* models that PR hasn't edited, keeping every
+    model's version in ``ai_drafts`` for comparison. PR-edited summaries are never replaced."""
     run = DraftRun()
     own_client = client is None
-    client = client or OllamaClient(cfg.ai.local)
+    client = client or OllamaClient(cfg.ai.local, model=model)
+    if model and client.model != model:
+        client.model = model
+    chosen = client.model
     try:
         status = client.status()
         if not status.ok:
@@ -288,7 +426,8 @@ def draft_summaries(
             session.commit()
             return run
 
-        todo = [a for a in _review_order(eligible_articles(edition)) if needs_draft(a)]
+        todo = [a for a in _review_order(eligible_articles(edition))
+                if needs_draft(a) or (redraft and can_redraft(a, chosen))]
         if article_ids:
             todo = [a for a in todo if a.id in article_ids]
         run.skipped = len(eligible_articles(edition)) - len(todo)
@@ -297,30 +436,36 @@ def draft_summaries(
         started = time.monotonic()
         for i, a in enumerate(todo, 1):
             if progress:
-                progress(f"Drafting summaries with local AI ({i} of {len(todo)}): {a.title[:60]}", i - 1, len(todo))
+                progress(f"Drafting with {chosen} ({i} of {len(todo)}): {a.title[:60]}", i - 1, len(todo))
             try:
-                summary, model, ms = draft_article(client, a, cfg)
+                summary, used_model, ms = draft_article(client, a, cfg)
             except LocalAIError as exc:
                 run.failed.append((a.id, str(exc)))
-                errors.append({"scope": f"article {a.id}", "message": f"Local AI: {exc}"})
+                errors.append({"scope": f"article {a.id}", "message": f"Local AI ({chosen}): {exc}"})
                 if "Couldn't reach Ollama" in str(exc):
                     run.stopped = str(exc)
                     break
                 continue
             session.refresh(a)
-            if not needs_draft(a):  # PR wrote a summary while the model was working: keep theirs
-                continue
-            a.summary_bullets = list(summary["bullets"])
-            a.ai_draft_bullets = list(summary["bullets"])
-            a.excerpt_candidates = summary["excerptCandidates"]
-            a.relevance_reason = summary["reason"]
-            a.ai_status = "imported" if summary["relevant"] else "not_relevant"
-            a.ai_model, a.ai_duration_ms = model, ms
-            a.summary_edited_at = None
+            # Decide before storing this draft: use it if the article has no summary, or its summary is an
+            # unedited draft from another model. (PR edits made while the model worked are kept.)
+            use_it = needs_draft(a) or (bool(a.ai_draft_bullets) and not pr_edited(a)
+                                        and model_key(a.ai_model or "") != model_key(used_model))
+            entry = {"bullets": list(summary["bullets"]), "ms": ms, "relevant": summary["relevant"],
+                     "reason": summary["reason"], "warnings": summary.get("warnings", []),
+                     "at": utcnow().isoformat() + "Z"}
+            drafts = drafts_of(a)
+            drafts[used_model] = entry
+            a.ai_drafts = drafts  # every model's version is kept for comparison
+            if not a.excerpt_candidates:
+                a.excerpt_candidates = summary["excerptCandidates"]
+            if use_it:
+                _activate(a, used_model, entry)
+            # else: PR edited the summary while the model worked - keep theirs; the draft is still stored
             mark_edited(edition)
             refresh_status(edition)
             session.commit()  # each draft is visible in the UI as soon as it's done
-            drafted_rows.append(summary | {"model": model, "ms": ms})
+            drafted_rows.append(summary | {"model": used_model, "ms": ms})
             run.drafted += 1
         run.seconds = time.monotonic() - started
         edition.ai_errors = errors
@@ -352,6 +497,42 @@ class DraftStats:
     @property
     def rewrite_pct(self) -> int:
         return round(100 * self.rewritten / self.drafted) if self.drafted else 0
+
+
+@dataclass
+class ModelStats:
+    model: str
+    drafts: int  # articles this model has drafted (in any role)
+    active: int  # articles where this model's draft is the one in use
+    rewritten: int  # ...of those, how many PR changed
+    avg_seconds: float | None
+
+    @property
+    def rewrite_pct(self) -> int:
+        return round(100 * self.rewritten / self.active) if self.active else 0
+
+
+def model_stats(edition: Edition) -> list[ModelStats]:
+    """Per-model comparison for the model picker."""
+    out: dict[str, ModelStats] = {}
+    times: dict[str, list[int]] = {}
+    for a in edition.articles:
+        if not a.included:
+            continue
+        for name, d in drafts_of(a).items():
+            s = out.setdefault(name, ModelStats(name, 0, 0, 0, None))
+            s.drafts += 1
+            if d.get("ms"):
+                times.setdefault(name, []).append(d["ms"])
+        if a.ai_model and a.ai_draft_bullets:
+            s = out.setdefault(a.ai_model, ModelStats(a.ai_model, 0, 0, 0, None))
+            s.active += 1
+            if a.summary_bullets != a.ai_draft_bullets:
+                s.rewritten += 1
+    for name, s in out.items():
+        t = times.get(name)
+        s.avg_seconds = sum(t) / len(t) / 1000 if t else None
+    return sorted(out.values(), key=lambda s: s.model)
 
 
 def draft_stats(edition: Edition) -> DraftStats:

@@ -70,6 +70,8 @@ class Article(Base):
     ai_draft_bullets: Mapped[list[str]] = mapped_column(JSON, default=list)
     ai_model: Mapped[str | None] = mapped_column(String(100))
     ai_duration_ms: Mapped[int | None] = mapped_column(Integer)
+    # Every model's draft for side-by-side comparison: {model: {bullets, ms, relevant, reason, at}}
+    ai_drafts: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     edition: Mapped[Edition] = relationship(back_populates="articles")

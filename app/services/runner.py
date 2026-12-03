@@ -35,11 +35,14 @@ def _set(**kw) -> None:
     _state.update(kw)
 
 
-def _draft(session, edition: Edition) -> None:
+def _draft(session, edition: Edition, model: str | None = None, redraft: bool = False,
+           article_ids: set[int] | None = None) -> None:
     from app.services.ai.local import draft_summaries
 
-    _set(kind="summaries", edition_id=edition.id, text="Starting the local AI model", done=0, total=0)
-    draft_summaries(session, get_config(), edition,
+    chosen = model or get_config().ai.local.model
+    _set(kind="summaries", edition_id=edition.id, model=chosen, article_ids=sorted(article_ids or []),
+         text=f"Starting {chosen}", done=0, total=0)
+    draft_summaries(session, get_config(), edition, model=chosen, redraft=redraft, article_ids=article_ids,
                     progress=lambda text, done, total: _set(text=text, done=done, total=total))
 
 
@@ -83,13 +86,14 @@ def start_collection(run_date: date) -> bool:
     return _run(f"collector-{run_date}", job)
 
 
-def start_summaries(edition_id: int) -> bool:
+def start_summaries(edition_id: int, model: str | None = None, redraft: bool = False,
+                    article_ids: set[int] | None = None) -> bool:
     def job() -> None:
         try:
             with session_factory()() as session:
                 edition = session.get(Edition, edition_id)
                 if edition is not None:
-                    _draft(session, edition)
+                    _draft(session, edition, model=model, redraft=redraft, article_ids=article_ids)
         except Exception:  # noqa: BLE001
             log.exception("local_ai_crashed edition=%s", edition_id)
 

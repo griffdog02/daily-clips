@@ -57,6 +57,7 @@ class BrowserPage:
     status: int | None = None
     final_url: str | None = None
     error: str | None = None
+    content: bytes = b""  # raw response body (fetch_raw)
 
 
 class BrowserFetcher:
@@ -101,6 +102,21 @@ class BrowserFetcher:
                 page.close()
         except Exception as exc:  # noqa: BLE001
             log.warning("browser_fetch_failed url=%s error=%s", url, type(exc).__name__)
+            return BrowserPage(url, error=f"Browser retrieval failed: {type(exc).__name__}")
+
+    def fetch_raw(self, url: str) -> BrowserPage:
+        """Raw bytes (e.g. an RSS feed) through the signed-in session's cookies, without rendering."""
+        try:
+            if self._ctx is None:
+                self._open()
+            resp = self._ctx.request.get(url, timeout=self.cfg.collection.browser_timeout_seconds * 1000)
+            if resp.status >= 400:
+                return BrowserPage(url, status=resp.status, error=f"HTTP {resp.status}")
+            body = resp.body()
+            return BrowserPage(url, html=body.decode("utf-8", errors="replace"), content=body,
+                               status=resp.status, final_url=resp.url)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("browser_fetch_raw_failed url=%s error=%s", url, type(exc).__name__)
             return BrowserPage(url, error=f"Browser retrieval failed: {type(exc).__name__}")
 
     def close(self) -> None:
