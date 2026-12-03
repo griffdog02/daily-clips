@@ -36,11 +36,15 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ### Option B — the standalone machine (first time)
 
 Needs: Windows 11, Microsoft Edge, Git, **Python 3.12 from python.org** (check "Add py launcher"),
-and outbound HTTPS to the news sites, ChatGPT/Copilot, and pypi.org (for the install step).
+and outbound HTTPS to the news sites, ChatGPT/Copilot, github.com, and pypi.org (for the install step).
+
+The repo is **private**, so the clone asks you to sign in to GitHub (a browser window from Git
+Credential Manager). If that machine shouldn't hold your GitHub login, instead download the ZIP from
+the repo page on your own machine (Code → Download ZIP), copy it over, and extract to `C:\DailyClips\App`.
 
 ```powershell
 cd C:\
-git clone https://github.com/<your-account>/daily-clips.git C:\DailyClips\App
+git clone https://github.com/griffdog02/daily-clips.git C:\DailyClips\App
 cd C:\DailyClips\App
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
