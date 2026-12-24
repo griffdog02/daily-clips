@@ -28,9 +28,21 @@ def test_archive_and_reset_keeps_a_copy_and_empties_tables(session, cfg):
     assert consume_lookback_override(cfg) == 72 and consume_lookback_override(cfg) is None
 
 
-def test_lookback_override_sets_the_next_coverage_window(session, cfg):
+def test_lookback_override_sets_the_next_coverage_window(session, cfg, monkeypatch):
+    # After 2 PM Pacific the window is measured from "now" back 48 hours to a fixed 6 AM
+    # end time, so the span shrinks below 40 hours. Freeze the clock at 10 AM Pacific.
+    frozen_local = datetime(2026, 12, 24, 10, 0, 0, tzinfo=cfg.tz)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return frozen_local.replace(tzinfo=None)
+            return frozen_local.astimezone(tz)
+
+    monkeypatch.setattr("app.services.editions.datetime", FrozenDateTime)
     archive_and_reset(session, cfg, lookback_hours=48)
-    today = datetime.now(cfg.tz).date()
+    today = FrozenDateTime.now(cfg.tz).date()
     e = collect_from_fixture(session, cfg, today).edition
     span = e.coverage_end - e.coverage_start
     assert timedelta(hours=40) < span < timedelta(hours=56)  # ~48h back (collection end ~ now or run time)
