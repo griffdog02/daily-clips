@@ -1,5 +1,7 @@
 # Daily Clips App — Project Roadmap
 
+> **Note (Dec 24, 2026):** The collect-and-review plan replaces the AI, summary, theme, Word, and email sections of this roadmap. This app now collects, reviews, and exports a JSON handoff file.
+
 **Owner:** Jordan Griffith  
 **Prepared:** December 1, 2026  
 **Target:** Develop and test locally, then transfer to a dedicated off-domain Windows machine
