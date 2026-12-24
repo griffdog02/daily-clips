@@ -38,6 +38,7 @@ from app.services.editions import (
     mark_edited,
     refresh_status,
 )
+from app.services.handoff import mark_export_stale_if_needed
 from app.services.extract import extract_article
 from app.services.feeds import FeedError, FeedItem, parse_feed
 from app.services.fetch import Fetcher
@@ -219,6 +220,7 @@ def ingest_items(
         src.last_checked_at = now
     edition.collected_at = now
     refresh_status(edition)
+    mark_export_stale_if_needed(edition, new_articles=result.new_articles)
     session.commit()
     return result, in_window
 

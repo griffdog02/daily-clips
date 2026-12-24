@@ -184,6 +184,48 @@ def test_export_page_shows_counts_and_download(client, session, cfg):
     assert "Export" in client.get(f"/e/{edition.id}/review").text
 
 
+def test_late_story_after_export_marks_handoff_stale(session, cfg, tmp_path):
+    edition = collect_from_fixture(session, cfg, RUN_DATE).edition
+    _review_all(session, edition)
+    first = export_handoff(session, cfg, edition)
+    assert first.ok, first.errors
+    decided = {a.canonical_url: (a.included, a.review_status, a.exclusion_reason) for a in edition.articles}
+
+    # Same feed again: decisions survive and the export stays current.
+    again = collect_from_fixture(session, cfg, RUN_DATE)
+    assert again.new_articles == 0 and not again.errors
+    session.refresh(edition)
+    assert {a.canonical_url: (a.included, a.review_status, a.exclusion_reason) for a in edition.articles} == decided
+    assert not edition.outputs_stale
+
+    extra = (cfg.resolve(cfg.rss.fixture_path).read_text(encoding="utf-8")
+             .replace("</channel>",
+                      "<item><title>Seahawks add veteran safety before kickoff</title>"
+                      "<link>https://www.seattletimes.com/sports/seahawks/fixture-late-safety-signing/</link>"
+                      "<dc:creator>Late Desk</dc:creator>"
+                      "<pubDate>Tue, 01 Dec 2026 20:00:00 GMT</pubDate></item></channel>"))
+    feed = tmp_path / "late.xml"
+    feed.write_text(extra, encoding="utf-8")
+    late = collect_from_fixture(session, cfg, RUN_DATE, feed_path=feed)
+    assert late.new_articles == 1 and not late.errors
+    session.refresh(edition)
+    new = next(a for a in edition.articles if "late-safety" in a.canonical_url)
+    assert new.review_status == "pending"
+    assert edition.outputs_stale
+    for url, state in decided.items():
+        art = next(a for a in edition.articles if a.canonical_url == url)
+        assert (art.included, art.review_status, art.exclusion_reason) == state
+
+    blocked = export_handoff(session, cfg, edition)
+    assert not blocked.ok
+    decide_article(session, new, True)
+    session.refresh(edition)
+    second = export_handoff(session, cfg, edition)
+    assert second.ok, second.errors
+    assert any(a.canonicalUrl == new.canonical_url and a.decision == "included" for a in second.document.articles)
+    assert not edition.outputs_stale
+
+
 def test_cli_demo_exports_handoff(cfg, tmp_path, monkeypatch):
     from app.jobs.run_edition import main
 
