@@ -1,5 +1,7 @@
 # Daily Clips App — Implementation Handoff for Code
 
+> **Note (Dec 24, 2026):** The collect-and-review plan replaces the AI, summary, theme, Word, and email sections of this handoff. This app now collects, reviews, and exports `Daily Clips Handoff - YYYY-MM-DD.json`.
+
 **Prepared for:** Copilot Code / coding agent  
 **Project owner:** Jordan Griffith  
 **Prepared:** December 1, 2026  

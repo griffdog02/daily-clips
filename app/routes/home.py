@@ -112,7 +112,7 @@ def edition_entry(edition_id: int, db: Session = Depends(get_db)):
     if e is None:
         return RedirectResponse("/", status_code=303)
     step = progress_for(e).current_step
-    target = {"collect": "/", "review": "review", "summaries": "summaries", "finish": "finish"}[step]
+    target = {"collect": "/", "review": "review", "export": "export"}[step]
     return RedirectResponse(target if target == "/" else f"/e/{edition_id}/{target}", status_code=303)
 
 
@@ -127,7 +127,7 @@ def health(db: Session = Depends(get_db)):
         db_ok = False
     return JSONResponse({
         "status": "ok" if db_ok else "degraded", "version": __version__,
-        "database": "ok" if db_ok else "error", "ai_mode": cfg.ai.mode, "feed_mode": cfg.rss.mode,
+        "database": "ok" if db_ok else "error", "feed_mode": cfg.rss.mode,
         "collecting": runner.is_running(), "using_example_config": cfg.using_example_config,
     }, status_code=200 if db_ok else 503)
 

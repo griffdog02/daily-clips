@@ -1,0 +1,103 @@
+{
+  "format": "daily-clips-handoff",
+  "version": 1,
+  "exportedAt": "2026-12-24T23:22:11Z",
+  "appVersion": "0.2.0",
+  "edition": {
+    "date": "2026-12-01",
+    "coverageStart": "2026-11-30T14:00:00Z",
+    "coverageEnd": "2026-12-01T14:00:00Z",
+    "collectedAt": "2026-12-24T23:22:11Z",
+    "collectionMode": "fixture"
+  },
+  "sources": [],
+  "articles": [
+    {
+      "canonicalUrl": "https://seattletimes.com/sports/seahawks/fixture-rookie-pass-rusher-december-push",
+      "url": "https://www.seattletimes.com/sports/seahawks/fixture-rookie-pass-rusher-december-push/?utm_source=rss&utm_medium=feed",
+      "title": "Seahawks lean on rookie pass rusher as December push begins",
+      "outlet": "Seattle Times",
+      "sourceKey": "seattle_times",
+      "author": "Jordan Fixture",
+      "publishedAt": "2026-12-01T13:05:00Z",
+      "decision": "included",
+      "reason": null,
+      "overridden": false,
+      "position": 1,
+      "text": "RENTON - When the Seahawks drafted edge rusher Malik Ostrander in the fourth round last spring, the plan was patience. Coaches talked about a developmental year, special-teams snaps and a slow climb up the depth chart.\n\nThat plan lasted about six weeks.\n\nOstrander, 22, has played more than half of Seattle's defensive snaps in each of the past four games, and he enters the final month of the regular season tied for the team lead with six sacks. On Wednesday, defensive coordinator Elena Varga said the rookie's role will only grow as the Seahawks chase a playoff berth.\n\n## A faster learning curve\n\nVarga said the turning point came in an October practice when Ostrander beat the starting left tackle on three consecutive reps during a two-minute drill.\n\n> \"He doesn't play like a rookie anymore. He studies like a veteran, he finishes every rep, and the guys in that room trust him.\"\n\nThe numbers back that up. Through 12 games, Ostrander has produced:\n\n- 6 sacks, including 4 in the past three weeks\n- 19 quarterback pressures, second on the team\n- 2 forced fumbles, both in the fourth quarter\n\n## What it means for December\n\nSeattle's remaining schedule includes three division games, and opposing offenses have started to adjust. Last week, the opposing offense used a tight end to chip Ostrander on nearly every passing down, which opened one-on-one matchups for veteran Theo Lindqvist on the other side.\n\n\"That's the whole point,\" Lindqvist said. \"If they want to send two guys at the kid, I'll take that every week.\"\n\nThe Seahawks host their division rival on Sunday afternoon. Varga said the defensive game plan will again feature Ostrander in obvious passing situations, while the staff continues to manage his snap count after a minor ankle issue in November.\n\nOstrander, for his part, sounded unbothered by the attention. He said his focus is on finishing the season healthy and helping Seattle secure a home playoff game.\n\n\"I just want to keep stacking good days,\" he said. \"The sacks will come if I do my job.\"",
+      "wordCount": 340,
+      "textError": null,
+      "warnings": []
+    },
+    {
+      "canonicalUrl": "https://espn.com/nfl/story/_/id/0000001/fixture-seahawks-injury-report",
+      "url": "https://www.espn.com/nfl/story/_/id/0000001/fixture-seahawks-injury-report",
+      "title": "Seahawks injury report: Starting center limited, cornerback returns",
+      "outlet": "ESPN",
+      "sourceKey": "espn",
+      "author": "Casey Example",
+      "publishedAt": "2026-12-01T15:40:00Z",
+      "decision": "included",
+      "reason": null,
+      "overridden": false,
+      "position": 2,
+      "text": "Seattle Seahawks starting center Dev Hollins was limited in Wednesday's practice with a knee issue, while cornerback Andre Whitcombe returned to full participation after missing two games with a hamstring strain.\n\nHollins has started every game this season and has not allowed a sack in his past five starts. Coach Ray Dunmore said the team is optimistic Hollins will play Sunday but will decide after Friday's practice.\n\nWhitcombe's return gives Seattle its full cornerback group for the first time since early November. \"We're getting healthy at the right time,\" Dunmore said.\n\nTwo other players did not practice: linebacker Sam Oyelaran (illness) and tight end Brody Kask (rest). Both are expected back Thursday.\n\nSeattle hosts its division rival on Sunday with first place in the division potentially at stake.",
+      "wordCount": 128,
+      "textError": null,
+      "warnings": [
+        "Short article (128 words) - quick check that it's complete"
+      ]
+    },
+    {
+      "canonicalUrl": "https://seahawks.com/news/fixture-mailbag-playoff-picture",
+      "url": "https://www.seahawks.com/news/fixture-mailbag-playoff-picture",
+      "title": "Mailbag: Answering your questions about the playoff picture",
+      "outlet": "Seahawks.com",
+      "sourceKey": "seahawks_com",
+      "author": "Team Staff",
+      "publishedAt": "2026-12-01T16:00:00Z",
+      "decision": "filtered",
+      "reason": "Title matches Seahawks.com exclusion 'mailbag'",
+      "overridden": false,
+      "position": null,
+      "text": null,
+      "wordCount": null,
+      "textError": null,
+      "warnings": []
+    },
+    {
+      "canonicalUrl": "https://seahawks.com/video/fixture-walkthrough-highlights",
+      "url": "https://www.seahawks.com/video/fixture-walkthrough-highlights",
+      "title": "WATCH: Highlights from Wednesday's walkthrough",
+      "outlet": "Seahawks.com",
+      "sourceKey": "seahawks_com",
+      "author": null,
+      "publishedAt": "2026-12-01T17:00:00Z",
+      "decision": "filtered",
+      "reason": "Media item: URL matches '/videos?/' (video/podcast/gallery/live stream)",
+      "overridden": false,
+      "position": null,
+      "text": null,
+      "wordCount": null,
+      "textError": null,
+      "warnings": []
+    },
+    {
+      "canonicalUrl": "https://randomfanblog.example/hot-takes-ten-reasons",
+      "url": "https://randomfanblog.example/hot-takes-ten-reasons",
+      "title": "Hot takes: Ten reasons the Seahawks will win it all",
+      "outlet": "randomfanblog.example",
+      "sourceKey": null,
+      "author": "Anonymous Fan",
+      "publishedAt": "2026-12-01T18:00:00Z",
+      "decision": "filtered",
+      "reason": "Unapproved outlet (randomfanblog.example)",
+      "overridden": false,
+      "position": null,
+      "text": null,
+      "wordCount": null,
+      "textError": null,
+      "warnings": []
+    }
+  ]
+}

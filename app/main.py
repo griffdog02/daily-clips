@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.db import run_migrations
-from app.routes import edition, finish, home, sources, summaries
+from app.routes import edition, export, home, sources
 from app.settings import get_config
 
 warnings.filterwarnings("ignore", message=".*SOCKS support.*")  # urllib3 via trafilatura; unused
@@ -49,7 +49,7 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Daily Clips", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    for module in (home, edition, summaries, finish, sources):
+    for module in (home, edition, export, sources):
         app.include_router(module.router)
     return app
 

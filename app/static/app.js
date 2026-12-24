@@ -1,53 +1,5 @@
 // Small progressive enhancements. Every action also works without JavaScript.
 (function () {
-  function status(btn, text) {
-    var s = btn.parentElement.querySelector(".copy-status") || btn.closest("section").querySelector(".copy-status");
-    if (s) s.textContent = text;
-  }
-  function selectAndCopy(el) {
-    var range = document.createRange();
-    range.selectNodeContents(el);
-    var sel = window.getSelection();
-    sel.removeAllRanges(); sel.addRange(range);
-    var ok = false;
-    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-    sel.removeAllRanges();
-    return ok;
-  }
-
-  document.addEventListener("click", function (ev) {
-    var btn = ev.target.closest("[data-copy-text],[data-copy-html]");
-    if (!btn) return;
-    if (btn.dataset.copyText) {
-      var ta = document.querySelector(btn.dataset.copyText);
-      var text = ta.value;
-      var fallback = function () {
-        ta.classList.remove("visually-hidden"); ta.select();
-        var ok = document.execCommand("copy");
-        ta.classList.add("visually-hidden");
-        status(btn, ok ? "Copied! Now paste it into ChatGPT or Copilot." : "Copy was blocked - use Download as file instead.");
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          status(btn, "Copied! Now paste it into ChatGPT or Copilot.");
-        }, fallback);
-      } else { fallback(); }
-      return;
-    }
-    var el = document.querySelector(btn.dataset.copyHtml);
-    if (navigator.clipboard && window.ClipboardItem) {
-      var item = new ClipboardItem({
-        "text/html": new Blob([el.innerHTML], { type: "text/html" }),
-        "text/plain": new Blob([el.innerText], { type: "text/plain" })
-      });
-      navigator.clipboard.write([item]).then(
-        function () { status(btn, "Copied - paste into Constant Contact."); },
-        function () { status(btn, selectAndCopy(el) ? "Copied." : "Copy blocked - select the preview and press Ctrl+C."); });
-    } else {
-      status(btn, selectAndCopy(el) ? "Copied." : "Copy blocked - select the preview and press Ctrl+C.");
-    }
-  });
-
   // Confirm bulk actions.
   document.addEventListener("submit", function (ev) {
     var msg = ev.target.getAttribute("data-confirm");

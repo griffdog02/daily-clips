@@ -15,7 +15,7 @@
     <td><a href="/e/{{ e.id }}"><b>{{ e.run_date|long_date }}</b></a> <span class="muted small">{{ e.run_date.year }}</span></td>
     <td><span class="pill pill-{{ 'done' if p.complete else 'neutral' }}">{{ 'Done' if p.complete else e.status.replace('_', ' ')|capitalize }}</span></td>
     <td>{{ p.included }}</td><td>{{ p.excluded }}</td><td>{{ p.filtered }}</td>
-    <td class="right"><a href="/e/{{ e.id }}/finish">Files</a></td>
+    <td class="right"><a href="/e/{{ e.id }}/export">Export</a></td>
   </tr>
   {% endfor %}
   </tbody>

@@ -30,6 +30,10 @@ Data/
 !tests/fixtures/**/*.docx
 captures/
 
+# Real handoff files contain live article text. The fictional sample is the exception.
+Daily Clips Handoff - *.json
+!fixtures/handoff_sample.json
+
 # Editors / OS
 .vscode/
 .idea/

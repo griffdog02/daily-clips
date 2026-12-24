@@ -23,7 +23,6 @@ def cfg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Config]:
     monkeypatch.setenv("DAILYCLIPS_OUTPUT_DIR", str(tmp_path / "output"))
     monkeypatch.setenv("DAILYCLIPS_LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.delenv("DAILYCLIPS_DATABASE_URL", raising=False)
-    monkeypatch.delenv("DAILYCLIPS_AI_MODE", raising=False)
     get_config.cache_clear()
     dbmod.dispose_engines()
     config = get_config()
@@ -46,8 +45,3 @@ def client(cfg: Config) -> Iterator[TestClient]:
 
     with TestClient(create_app()) as c:
         yield c
-
-
-def set_bullets(cfg: Config, n: int) -> None:
-    """Mutate the bullet setting for a test (config sections are mutable pydantic models)."""
-    cfg.file.processing.summary_bullets_per_article = n

@@ -18,15 +18,15 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger(__name__)
 
-# "local" (open-source model via Ollama) is implemented on the local-AI branch; it is accepted here so one
-# config file works across versions - this version falls back to the copy/paste flow.
-AIMode = Literal["manual", "local", "openai", "azure_openai"]
+# Retired keys from the summary/output app. Installed config.yaml files still contain them.
+_RETIRED_TOP_LEVEL = ("ai", "outputs")
+_RETIRED_PROCESSING = ("summary_bullets_per_article", "max_themes", "max_bullets_per_theme")
 
 
 class _Section(BaseModel):
@@ -56,26 +56,12 @@ class ScheduleSection(_Section):
 
 class ProcessingSection(_Section):
     max_articles_per_run: int = Field(75, ge=1)
-    summary_bullets_per_article: int = Field(2, ge=1, le=10)
-    max_themes: int = Field(5, ge=0, le=10)
-    max_bullets_per_theme: int = Field(2, ge=1, le=5)
     suspicious_short_body_words: int = Field(250, ge=0)
     duplicate_body_review_threshold: float = Field(0.85, ge=0, le=1)
     article_body_retention_days: int = Field(30, ge=1)
     log_retention_days: int = Field(90, ge=1)
     excluded_url_patterns: list[str] = Field(default_factory=list)
     excluded_title_patterns: list[str] = Field(default_factory=list)
-
-
-class AISection(_Section):
-    mode: AIMode = "manual"
-    local: dict = Field(default_factory=dict)  # local-model settings (used by the local-AI version)
-    prompt_version: str = "v1"
-    request_timeout_seconds: int = Field(120, ge=1)
-    # Prompts longer than this are split into parts (chat tools reject very long pastes).
-    max_prompt_chars: int = Field(30000, ge=4000, le=500000)
-    chatgpt_url: str = "https://chatgpt.com/"
-    copilot_url: str = "https://copilot.microsoft.com/"
 
 
 class RSSSection(_Section):
@@ -104,19 +90,12 @@ class CollectionSection(_Section):
     browser_timeout_seconds: int = Field(45, ge=10, le=180)
 
 
-class OutputsSection(_Section):
-    title: str = "Daily Clips"
-    include_excerpts: bool = True
-
-
 class FileConfig(_Section):
     app: AppSection = Field(default_factory=AppSection)
     schedule: ScheduleSection = Field(default_factory=ScheduleSection)
     processing: ProcessingSection = Field(default_factory=ProcessingSection)
-    ai: AISection = Field(default_factory=AISection)
     rss: RSSSection = Field(default_factory=RSSSection)
     collection: CollectionSection = Field(default_factory=CollectionSection)
-    outputs: OutputsSection = Field(default_factory=OutputsSection)
     sources_file: Path = Path("config/sources.yaml")
 
 
@@ -135,10 +114,6 @@ class EnvSettings(BaseSettings):
     output_dir: Path | None = None
     log_dir: Path | None = None
     database_url: str | None = None
-    ai_mode: AIMode | None = None
-    openai_api_key: SecretStr | None = None
-    azure_openai_api_key: SecretStr | None = None
-    azure_openai_endpoint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -163,10 +138,6 @@ class Config:
         return self.file.processing
 
     @property
-    def ai(self) -> AISection:
-        return self.file.ai
-
-    @property
     def rss(self) -> RSSSection:
         return self.file.rss
 
@@ -179,16 +150,8 @@ class Config:
         return resolve_path(self.file.app.browser_profile_dir)
 
     @property
-    def outputs(self) -> OutputsSection:
-        return self.file.outputs
-
-    @property
     def tz(self) -> ZoneInfo:
         return ZoneInfo(self.file.app.timezone)
-
-    @property
-    def bullets_per_article(self) -> int:
-        return self.file.processing.summary_bullets_per_article
 
     def resolve(self, p: Path) -> Path:
         return resolve_path(p)
@@ -207,13 +170,33 @@ def _with_example_fallback(path: Path) -> tuple[Path, bool]:
     raise FileNotFoundError(f"Configuration file not found: {path} (and no {example.name})")
 
 
+def _ignore_retired_keys(raw: dict) -> dict:
+    """Accept leftover summary/output keys from older config.yaml files and log one warning."""
+    cleaned = dict(raw)
+    ignored: list[str] = []
+    for key in _RETIRED_TOP_LEVEL:
+        if key in cleaned:
+            ignored.append(f"{key}:")
+            cleaned.pop(key)
+    processing = cleaned.get("processing")
+    if isinstance(processing, dict):
+        processing = dict(processing)
+        for key in _RETIRED_PROCESSING:
+            if key in processing:
+                ignored.append(f"processing.{key}")
+                processing.pop(key)
+        cleaned["processing"] = processing
+    if ignored:
+        log.warning("Ignoring retired configuration keys that this version no longer uses: %s",
+                    ", ".join(ignored))
+    return cleaned
+
+
 def load_config(env: EnvSettings | None = None) -> Config:
     env = env or EnvSettings()
     config_path, using_example = _with_example_fallback(resolve_path(env.config_file))
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    file_cfg = FileConfig.model_validate(raw)
-    if env.ai_mode:
-        file_cfg.ai.mode = env.ai_mode
+    file_cfg = FileConfig.model_validate(_ignore_retired_keys(raw))
 
     sources_path, using_example_sources = _with_example_fallback(resolve_path(file_cfg.sources_file))
     data_dir = resolve_path(env.data_dir or file_cfg.app.data_dir)

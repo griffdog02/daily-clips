@@ -1,11 +1,10 @@
 # Daily Clips
 
-A small local web app that turns the PR team's weekday Daily Clips into a short morning routine:
+A small local web app that collects and reviews the PR team's weekday Daily Clips:
 
 1. **Collect.** The app checks all 17 approved outlets for new Seahawks coverage and reads each article.
 2. **Review.** PR includes or excludes each article from a color-coded card grid.
-3. **Summaries.** Copy a prompt into ChatGPT/Copilot and paste the answer back. The app checks every bullet and quote.
-4. **Create & send.** Download the Word document, copy the email for Constant Contact, and mark it done.
+3. **Export.** PR downloads `Daily Clips Handoff - YYYY-MM-DD.json` and imports it into the Daily Clips artifact, where summaries, themes, the Word document, and the Constant Contact email are finished.
 
 Everything runs on this computer: no cloud services, M365, or stored passwords.
 
@@ -15,7 +14,6 @@ Presenting it? See [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
 - Windows 11 with **Microsoft Edge** (already installed on Windows 11)
 - **Python 3.12** (`py -3.12 --version` should work; install from python.org with the *py launcher* option)
-- Word does **not** need to be installed
 
 ## Setup
 
@@ -27,6 +25,9 @@ This creates `.venv`, installs pinned dependencies from `requirements.lock`, and
 config to `config\config.yaml` and `config\sources.yaml` if they don't exist. It then creates or
 upgrades the database in `.runtime\data`. Re-run it after pulling changes. If your
 `config\sources.yaml` is older than the example, it prints a warning.
+
+Older `config.yaml` files may still contain `ai:`, `outputs:`, and summary keys under `processing:`.
+This version ignores those keys and logs one warning so the app still starts.
 
 ## Daily use
 
@@ -40,15 +41,18 @@ This opens <http://127.0.0.1:8501>. **Today** shows a single next step:
 | --- | --- |
 | *Good morning. Today's coverage hasn't been collected yet.* | **Collect today's coverage** (about 30 seconds; progress is shown live) |
 | *31 articles to review.* | **Start reviewing.** Amber cards need a decision. Open one, read it, click **Include** or **Exclude…** (with a quick reason). The next article opens automatically. Keys: `I` include, `X` exclude, `←`/`→` move. |
-| *Time for summaries.* | Copy **Part 1** of the prompt, paste it into ChatGPT or Copilot, and paste the answer into box 3. Repeat for each part. Long days are split into parts so each fits in one chat message. Then optionally copy the short **key-themes** prompt the same way. |
-| *Ready to create the Daily Clips.* | **Create Daily Clips**, download the Word document, click **Copy email** and paste into Constant Contact, then **Mark today's clips as done**. |
+| *Ready to export.* | Open **Export**, check the counts, then **Export for summaries**. Download `Daily Clips Handoff - YYYY-MM-DD.json` and import it in the Daily Clips artifact. |
 
 Notes:
 
 - Nothing disappears silently. Items filtered by a rule (Mailbag/Round Up, video, unapproved
   outlet, already in a previous edition) are under **Filtered out**, each with its reason. Open one
   to include it anyway.
-- Changing anything after creating the files marks them *needs refresh* until you re-create them.
+- Export only runs after every article has a decision and at least one article is included.
+  Included articles with missing text still export; the file records the error so the text can be
+  pasted later.
+- Changing a decision or collecting a late story after an export marks the handoff *out of date*
+  until you export again.
 - **Check for new articles again** on the Today page adds late stories and keeps your decisions.
 - **Deciding several at once:** tick the checkboxes on the cards (or **Select all**), then use
   **Include selected** or **Exclude selected**, with a reason, in the bar above the grid. It works
@@ -62,7 +66,7 @@ To run the morning flow again from scratch:
 
 What happens:
 - The database is **archived first** to `.runtime\data\archive\`, then cleared.
-- Settings, sources, publisher sign-in and generated files are kept.
+- Settings, sources, publisher sign-in and exported files are kept.
 - The next **Collect today's coverage** looks back 24, 48, 72 or 168 hours, your choice. A
   48-hour look-back typically gives about 40 articles.
 
@@ -125,13 +129,14 @@ Security:
 powershell -ExecutionPolicy Bypass -File scripts\collect.ps1
 powershell -ExecutionPolicy Bypass -File scripts\collect.ps1 -FeedUrl "https://rss.app/feeds/XXXX.xml"
 .venv\Scripts\python -m app.jobs.run_edition --live --date 2026-12-02
-.venv\Scripts\python -m app.jobs.run_edition --date 2026-12-02 --ai-response "C:\path\answer.json" --generate
+.venv\Scripts\python -m app.jobs.run_edition --date 2026-12-02 --export
 powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
 ```
 
 - `collect.ps1` runs today's live collection.
 - `collect.ps1 -FeedUrl …` ingests an RSS.app (or any) feed instead.
-- `demo.ps1` runs the offline fixture demo (fictional data, no network).
+- `--export` writes the handoff file after review.
+- `demo.ps1` runs the offline fixture demo (fictional data, no network): import, include remaining articles, then export.
 
 ## Tests
 
@@ -146,13 +151,10 @@ pages, paywalls, 403s, robots.txt, and a fake signed-in browser.
 
 | What | Where | In Git? |
 | --- | --- | --- |
-| Settings (paths, bullets per article, prompt size, collection behavior) | `config\config.yaml` | No (the example is) |
+| Settings (paths, collection behavior) | `config\config.yaml` | No (the example is) |
 | Outlets, feeds, section pages, keyword filters, title exclusions | `config\sources.yaml` | No (the example is) |
-| Secrets and per-machine overrides | `.env` (prefix `DAILYCLIPS_`) | No |
+| Per-machine overrides | `.env` (prefix `DAILYCLIPS_`) | No |
 | Database, bundle, outputs, logs, Edge profile | `.runtime\` (dev) or `C:\DailyClips\...` (prod) | No |
-
-Bullets per article default to `2` (`processing.summary_bullets_per_article`). Set `5` to match the
-sample document.
 
 ## Development notes
 
@@ -160,4 +162,4 @@ sample document.
   A test fails if the models and migrations drift apart.
 - The app binds to `127.0.0.1` only. Don't expose it on a network until the HTTPS and access
   decisions are made.
-- Never commit `.env`, `config\*.yaml`, `.runtime\`, article text, or the real sample `.docx`.
+- Never commit `.env`, `config\*.yaml`, `.runtime\`, article text, real handoff files, or the real sample `.docx`.

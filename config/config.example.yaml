@@ -17,9 +17,6 @@ schedule:
 
 processing:
   max_articles_per_run: 75
-  summary_bullets_per_article: 2   # open decision #1: sample doc uses 5
-  max_themes: 5
-  max_bullets_per_theme: 2
   suspicious_short_body_words: 250
   duplicate_body_review_threshold: 0.85
   article_body_retention_days: 30
@@ -34,14 +31,6 @@ processing:
   excluded_title_patterns:
     - "^\\s*(watch|video|listen|podcast|photos|gallery)\\s*[:|-]"
     - "\\blive ?stream\\b"
-
-ai:
-  mode: manual   # manual | openai | azure_openai (API modes arrive in Milestone 5)
-  prompt_version: v1
-  request_timeout_seconds: 120
-  max_prompt_chars: 30000   # longer prompts are split into "Part 1 of N" for ChatGPT/Copilot
-  chatgpt_url: https://chatgpt.com/
-  copilot_url: https://copilot.microsoft.com/
 
 rss:
   # custom  = check every source in sources.yaml and build our own RSS bundle (/feeds/bundle.xml)
@@ -65,9 +54,5 @@ collection:
   browser_fallback: true
   browser_headless: true
   browser_timeout_seconds: 45
-
-outputs:
-  title: Daily Clips
-  include_excerpts: true
 
 sources_file: config/sources.yaml   # falls back to config/sources.example.yaml

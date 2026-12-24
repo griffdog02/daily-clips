@@ -8,5 +8,6 @@ mapping can be exercised; the paths do not exist.
   Mailbag (source title exclusion), a video (media exclusion), and an unapproved outlet.
 - `articles/` – fixture "pages" for the 2 qualifying items, mapped by `articles/index.yaml`.
   `Title:` on the first line simulates the page headline; ad/newsletter lines exercise cleanup.
-- `sample_ai_response.yaml` – a valid manual-AI response keyed by URL; the app maps URLs to the
-  edition's article IDs for the demo (real responses use numeric `articleId`).
+- `handoff_sample.json` – a version 1 handoff file built from the fictional fixture articles.
+  The artifact's import is tested against this file. Real handoff files with live article text
+  stay out of Git.

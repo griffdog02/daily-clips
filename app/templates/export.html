@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_ui.html" import stepper, outlet_badge %}
+{% block title %}Export · {{ edition.run_date|long_date }}{% endblock %}
+{% block edition_header %}{{ stepper(edition, p, step) }}{% endblock %}
+{% block content %}
+<h1 class="page-title">Export</h1>
+<p class="lead-sm muted">Write one JSON handoff file for this edition. Summaries happen after you import it.</p>
+
+{% if errors %}
+<div class="callout bad"><b>Can't export yet:</b><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if p.stale %}
+<div class="callout warn">This export is out of date. Something changed after the last file was written. Export again so the handoff matches the review.</div>
+{% endif %}
+
+<section class="panel">
+  <h2 class="panel-title">Counts</h2>
+  <p>{{ p.included }} included · {{ p.excluded }} excluded · {{ p.filtered }} filtered out{% if p.pending %} · {{ p.pending }} still need a decision{% endif %}</p>
+  {% if missing_text %}
+  <div class="callout warn">
+    <b>{{ plural(missing_text|length, 'included article') }} {{ 'is' if missing_text|length == 1 else 'are' }} missing text.</b>
+    <p>The export still runs. You can paste the text in later.</p>
+    <ul>
+      {% for a in missing_text %}
+      <li>{{ outlet_badge(a.outlet, 'sm') }} <a href="/e/{{ edition.id }}/article/{{ a.id }}">{{ a.title }}</a>
+        <span class="muted small">{{ a.retrieval_error or 'Article text is missing' }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  {% if oversized %}
+  <div class="callout warn">
+    <b>Some articles are larger than 200,000 bytes.</b>
+    <p>The artifact's limit is 200,000 bytes per article. The export still runs.</p>
+    <ul>{% for a, nbytes in oversized %}<li>{{ a.title }} ({{ '{:,}'.format(nbytes) }} bytes)</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" action="/e/{{ edition.id }}/export">
+    <button class="btn btn-primary btn-lg" type="submit" {% if not can_export %}disabled{% endif %}>
+      {{ 'Export again' if p.exported else 'Export for summaries' }}</button>
+    {% if edition.generated_at %}<span class="muted small">Last exported {{ edition.generated_at|local }}</span>{% endif %}
+  </form>
+  {% if not can_export %}
+  <p class="small muted">{% if p.pending %}Finish reviewing every article first.{% elif p.included == 0 %}Include at least one article.{% endif %}</p>
+  {% endif %}
+</section>
+
+{% if artifact %}
+<section class="panel">
+  <h2 class="panel-title">Handoff file</h2>
+  <p><a class="btn btn-secondary" href="/e/{{ edition.id }}/export/download">Download {{ artifact.filename }}</a></p>
+  <p class="small muted">Saved as {{ artifact.filename }}. Exporting again replaces this file.</p>
+</section>
+{% endif %}
+{% endblock %}

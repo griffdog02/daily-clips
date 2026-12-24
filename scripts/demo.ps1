@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  One command, no internet: import the fixture feed, apply the sample AI response, and generate
-  all outputs for an edition date (default 2026-12-01).
+  One command, no internet: import the fixture feed, include remaining articles, and export
+  the handoff file for an edition date (default 2026-12-01).
 #>
 [CmdletBinding()]
 param([string]$Date = "2026-12-01")
