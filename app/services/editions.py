@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Article, Edition, EditionStatus, EditionTheme, utcnow
+from app.models import Article, Edition, EditionStatus, utcnow
 from app.settings import Config
 
 log = logging.getLogger(__name__)
@@ -52,15 +52,6 @@ def ordered_included(edition: Edition) -> list[Article]:
 
 def excluded(edition: Edition) -> list[Article]:
     return [a for a in edition.articles if not a.included]
-
-
-def required_bullet_problems(edition: Edition, bullets: int) -> list[str]:
-    problems = []
-    for a in ordered_included(edition):
-        n = len(a.summary_bullets or [])
-        if n != bullets:
-            problems.append(f"Article {a.id} '{a.title}' has {n} summary bullets; {bullets} required")
-    return problems
 
 
 # ---------------------------------------------------------------- collection
@@ -172,10 +163,9 @@ def refresh_status(edition: Edition) -> None:
         edition.status_detail = f"{len(failures)} included article(s) failed retrieval"
         return
     edition.status_detail = None
-    pending_ai = [a for a in included if a.ai_status != "imported"]
     if edition.status in (EditionStatus.GENERATED, EditionStatus.COMPLETE, EditionStatus.EXPORTED) and not edition.outputs_stale:
         return
-    edition.status = EditionStatus.READY_FOR_AI if pending_ai else EditionStatus.READY_FOR_REVIEW
+    edition.status = EditionStatus.READY_FOR_REVIEW
 
 
 def mark_edited(edition: Edition) -> None:
@@ -184,101 +174,6 @@ def mark_edited(edition: Edition) -> None:
     if edition.status in (EditionStatus.GENERATED, EditionStatus.COMPLETE, EditionStatus.EXPORTED):
         edition.status = EditionStatus.READY_FOR_REVIEW
         edition.completed_at = None
-
-
-# ---------------------------------------------------------------- review edits
-
-def parse_bullets(text: str) -> list[str]:
-    out = []
-    for line in (text or "").splitlines():
-        line = line.strip().lstrip("-*•").strip()
-        if line:
-            out.append(line)
-    return out
-
-
-def update_article_review(
-    session: Session,
-    article: Article,
-    *,
-    included: bool,
-    exclusion_reason: str | None,
-    bullets_text: str | None,
-) -> list[str]:
-    errors: list[str] = []
-    edition = article.edition
-    # include_overridden = the reviewer's decision differs from what automation proposed.
-    # The automated reason is kept (prefixed) so the override stays explainable in the report.
-    if included != article.included:
-        article.include_overridden = not article.include_overridden
-        article.included = included
-    auto_reason = (article.exclusion_reason or "").removeprefix("[overridden] ")
-    if not included:
-        article.exclusion_reason = (exclusion_reason or "").strip() or auto_reason or "Excluded by reviewer"
-    elif article.include_overridden and auto_reason:
-        article.exclusion_reason = f"[overridden] {auto_reason}"
-    else:
-        article.exclusion_reason = None
-
-    if bullets_text is not None:
-        bullets = parse_bullets(bullets_text)
-        if any(len(b) > 400 for b in bullets):
-            errors.append("Each bullet must be 400 characters or fewer")
-        elif bullets != (article.summary_bullets or []):
-            article.summary_bullets = bullets
-            article.summary_edited_at = utcnow()
-            if bullets and article.ai_status in ("pending", "not_relevant"):
-                article.ai_status = "imported"  # reviewer supplied the summary by hand
-    if errors:
-        session.rollback()
-        return errors
-    mark_edited(edition)
-    refresh_status(edition)
-    session.commit()
-    return []
-
-
-def save_themes(session: Session, cfg: Config, edition: Edition, rows: list[tuple[str, str]]) -> list[str]:
-    errors: list[str] = []
-    themes: list[tuple[str, list[str]]] = []
-    for title, bullets_text in rows:
-        title = (title or "").strip()
-        bullets = parse_bullets(bullets_text)
-        if not title and not bullets:
-            continue
-        if not title:
-            errors.append("A theme with bullets needs a title")
-        if len(title) > 200:
-            errors.append(f"Theme '{title[:40]}...' is longer than 200 characters")
-        if len(bullets) > cfg.processing.max_bullets_per_theme:
-            errors.append(
-                f"Theme '{title}' has {len(bullets)} bullets; max {cfg.processing.max_bullets_per_theme}"
-            )
-        themes.append((title, bullets))
-    if len(themes) > cfg.processing.max_themes:
-        errors.append(f"{len(themes)} themes; max {cfg.processing.max_themes}")
-    if errors:
-        return errors
-    replace_themes(edition, themes, reviewed=True)
-    mark_edited(edition)
-    session.commit()
-    return []
-
-
-def replace_themes(edition: Edition, themes: list[tuple[str, list[str]]], reviewed: bool) -> None:
-    edition.themes.clear()
-    for i, (title, bullets) in enumerate(themes):
-        edition.themes.append(EditionTheme(position=i, theme=title, bullets=list(bullets), reviewed=reviewed))
-
-
-def mark_complete(session: Session, edition: Edition, reviewed_by: str | None) -> str | None:
-    if edition.status != EditionStatus.GENERATED or edition.outputs_stale:
-        return "Generate (or regenerate) outputs before marking the edition complete"
-    edition.status = EditionStatus.COMPLETE
-    edition.completed_at = utcnow()
-    edition.reviewed_by = (reviewed_by or "").strip() or None
-    session.commit()
-    return None
 
 
 # ---------------------------------------------------------------- review workflow (UI)
@@ -344,21 +239,6 @@ def include_remaining(session: Session, edition: Edition) -> int:
     return len(pending)
 
 
-def save_summary(session: Session, article: Article, bullets_text: str) -> list[str]:
-    bullets = parse_bullets(bullets_text)
-    if any(len(b) > 400 for b in bullets):
-        return ["Each bullet must be 400 characters or fewer"]
-    if bullets != (article.summary_bullets or []):
-        article.summary_bullets = bullets
-        article.summary_edited_at = utcnow()
-        if bullets:
-            article.ai_status = "imported"
-        mark_edited(article.edition)
-        refresh_status(article.edition)
-        session.commit()
-    return []
-
-
 @dataclass
 class Progress:
     total: int
@@ -366,9 +246,6 @@ class Progress:
     included: int
     excluded: int
     filtered: int
-    summarized: int
-    missing_summary: int
-    themes: int
     generated: bool
     stale: bool
     complete: bool
@@ -384,10 +261,6 @@ class Progress:
         return self.pending == 0 and self.total > 0
 
     @property
-    def summaries_done(self) -> bool:
-        return self.included > 0 and self.missing_summary == 0
-
-    @property
     def export_done(self) -> bool:
         return self.exported and not self.stale
 
@@ -400,20 +273,15 @@ class Progress:
         return "export"
 
 
-def edition_progress(edition: Edition, bullets_per_article: int) -> Progress:
+def edition_progress(edition: Edition) -> Progress:
     arts = edition.articles
     included = [a for a in arts if a.included and a.review_status != "pending"]
-    proposed = [a for a in arts if a.included]
-    summarized = [a for a in proposed if len(a.summary_bullets or []) == bullets_per_article]
     return Progress(
         total=sum(1 for a in arts if a.review_status != "auto"),
         pending=sum(1 for a in arts if a.review_status == "pending"),
         included=len(included),
         excluded=sum(1 for a in arts if not a.included and a.review_status == "reviewed"),
         filtered=sum(1 for a in arts if a.review_status == "auto" and not a.included),
-        summarized=len(summarized),
-        missing_summary=len(proposed) - len(summarized),
-        themes=len(edition.themes),
         generated=edition.generated_at is not None,
         stale=edition.outputs_stale,
         complete=edition.status == EditionStatus.COMPLETE,

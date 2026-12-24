@@ -109,7 +109,7 @@ templates.env.globals["check_message"] = check_message
 
 
 def progress_for(edition: Edition):
-    return edition_progress(edition, get_config().bullets_per_article)
+    return edition_progress(edition)
 
 
 def edition_or_404(session: Session, edition_id: int) -> Edition:

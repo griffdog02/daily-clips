@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.services.collection import retry_article
-from app.services.editions import decide_article, decide_many, include_remaining, save_summary
+from app.services.editions import decide_article, decide_many, include_remaining
 from app.settings import get_config
 from app.web import article_or_404, edition_or_404, progress_for, templates
 
@@ -76,7 +76,6 @@ def article_page(request: Request, edition_id: int, article_id: int, tab: str = 
     return templates.TemplateResponse(request, "article.html", {
         "edition": e, "a": a, "p": progress_for(e), "tab": tab, "pos": pos, "count": count,
         "prev_a": prev_a, "next_a": next_a, "msg": msg, "error": error, "step": "review",
-        "cfg": get_config(),
     })
 
 
@@ -126,22 +125,6 @@ def include_rest(edition_id: int, db: Session = Depends(get_db)):
     e = edition_or_404(db, edition_id)
     n = include_remaining(db, e)
     return RedirectResponse(f"/e/{edition_id}/review?tab=all&msg={quote(f'Included the remaining {n} article(s).')}",
-                            status_code=303)
-
-
-@router.post("/e/{edition_id}/article/{article_id}/summary")
-def summary(edition_id: int, article_id: int, bullets: str = Form(""), back: str = Form(""),
-            db: Session = Depends(get_db)):
-    e = edition_or_404(db, edition_id)
-    a = article_or_404(db, e, article_id)
-    errors = save_summary(db, a, bullets)
-    if errors:
-        return RedirectResponse(f"/e/{edition_id}/article/{article_id}?error={quote(errors[0])}#summary",
-                                status_code=303)
-    if back == "summaries":
-        return RedirectResponse(f"/e/{edition_id}/summaries?msg={quote('Summary saved.')}#a-{article_id}",
-                                status_code=303)
-    return RedirectResponse(f"/e/{edition_id}/article/{article_id}?msg={quote('Summary saved.')}#summary",
                             status_code=303)
 
 

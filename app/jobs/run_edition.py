@@ -16,11 +16,9 @@ from datetime import date, datetime
 from pathlib import Path
 
 from app.db import run_migrations, session_factory
-from app.services.ai.manual import build_fixture_response, import_response
-from app.services.documents import generate_outputs
 from app.services.editions import collect_from_fixture, get_edition_by_date, include_remaining
 from app.services.handoff import export_handoff
-from app.settings import REPO_ROOT, get_config
+from app.settings import get_config
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,8 +31,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--scheduled", action="store_true", help="Scheduled live run (same as --live)")
     ap.add_argument("--feed-url", help="Ingest this RSS URL instead of building the custom bundle (RSS.app mode)")
     ap.add_argument("--resume", action="store_true", help="Resume an existing edition (runs are idempotent)")
-    ap.add_argument("--ai-response", type=Path, help="Validate and import an AI JSON response file")
-    ap.add_argument("--generate", action="store_true", help="Generate DOCX/HTML/TXT/report")
     ap.add_argument("--export", action="store_true", help="Write Daily Clips Handoff - YYYY-MM-DD.json")
     ap.add_argument("--demo", action="store_true", help="--fixture + include all + --export")
     args = ap.parse_args(argv)
@@ -76,29 +72,6 @@ def main(argv: list[str] | None = None) -> int:
         if edition is None:
             print(f"ERROR: no edition for {run_date}. Run with --fixture first.", file=sys.stderr)
             return 1
-
-        raw = None
-        if args.ai_response:
-            raw = args.ai_response.read_text(encoding="utf-8-sig")
-        if raw is not None:
-            res = import_response(session, cfg, edition, raw)
-            if not res.ok:
-                print("AI response rejected:", file=sys.stderr)
-                for i in res.issues:
-                    print(f"  - {i.scope}: {i.message}", file=sys.stderr)
-                return 1
-            print(f"AI response imported for {len(res.response.articleSummaries)} article(s)")
-
-        if args.generate:
-            gen = generate_outputs(session, cfg, edition)
-            if not gen.ok:
-                print("Generation failed:", file=sys.stderr)
-                for err in gen.errors:
-                    print(f"  - {err}", file=sys.stderr)
-                return 1
-            print("Generated:")
-            for p in gen.paths.values():
-                print(f"  {p}")
 
         if args.demo:
             n = include_remaining(session, edition)
