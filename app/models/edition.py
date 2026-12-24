@@ -22,6 +22,7 @@ class EditionStatus(StrEnum):
     READY_FOR_AI = "ready_for_ai"
     READY_FOR_REVIEW = "ready_for_review"
     GENERATED = "generated"
+    EXPORTED = "exported"
     COMPLETE = "complete"
     FAILED = "failed"
 

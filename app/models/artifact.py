@@ -20,6 +20,7 @@ class ArtifactType(StrEnum):
     REPORT = "report"
     AI_PROMPT = "ai_prompt"
     AI_RESPONSE = "ai_response"
+    HANDOFF = "handoff"
 
 
 class Artifact(Base):

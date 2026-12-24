@@ -1,8 +1,8 @@
 """Command-line entry point for an edition run.
 
     python -m app.jobs.run_edition --fixture --date 2026-12-01            # import fixture feed
-    python -m app.jobs.run_edition --demo --date 2026-12-01               # import + sample AI + generate
-    python -m app.jobs.run_edition --date 2026-12-01 --ai-response r.json --generate
+    python -m app.jobs.run_edition --demo --date 2026-12-01               # fixture import, include all, export
+    python -m app.jobs.run_edition --date 2026-12-01 --export             # write the handoff JSON
 
     python -m app.jobs.run_edition --live                                 # real sources, today
     python -m app.jobs.run_edition --live --feed-url https://rss.app/feeds/XXXX.xml   # RSS.app-style feed
@@ -18,7 +18,8 @@ from pathlib import Path
 from app.db import run_migrations, session_factory
 from app.services.ai.manual import build_fixture_response, import_response
 from app.services.documents import generate_outputs
-from app.services.editions import collect_from_fixture, get_edition_by_date
+from app.services.editions import collect_from_fixture, get_edition_by_date, include_remaining
+from app.services.handoff import export_handoff
 from app.settings import REPO_ROOT, get_config
 
 
@@ -34,7 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--resume", action="store_true", help="Resume an existing edition (runs are idempotent)")
     ap.add_argument("--ai-response", type=Path, help="Validate and import an AI JSON response file")
     ap.add_argument("--generate", action="store_true", help="Generate DOCX/HTML/TXT/report")
-    ap.add_argument("--demo", action="store_true", help="--fixture + sample AI response + --generate")
+    ap.add_argument("--export", action="store_true", help="Write Daily Clips Handoff - YYYY-MM-DD.json")
+    ap.add_argument("--demo", action="store_true", help="--fixture + include all + --export")
     args = ap.parse_args(argv)
 
     cfg = get_config()
@@ -78,8 +80,6 @@ def main(argv: list[str] | None = None) -> int:
         raw = None
         if args.ai_response:
             raw = args.ai_response.read_text(encoding="utf-8-sig")
-        elif args.demo and any(a.included and a.ai_status != "imported" for a in edition.articles):
-            raw = build_fixture_response(edition, REPO_ROOT / "fixtures" / "sample_ai_response.yaml")
         if raw is not None:
             res = import_response(session, cfg, edition, raw)
             if not res.ok:
@@ -89,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(f"AI response imported for {len(res.response.articleSummaries)} article(s)")
 
-        if args.generate or args.demo:
+        if args.generate:
             gen = generate_outputs(session, cfg, edition)
             if not gen.ok:
                 print("Generation failed:", file=sys.stderr)
@@ -99,6 +99,20 @@ def main(argv: list[str] | None = None) -> int:
             print("Generated:")
             for p in gen.paths.values():
                 print(f"  {p}")
+
+        if args.demo:
+            n = include_remaining(session, edition)
+            print(f"Included the remaining {n} article(s) for the demo export")
+            session.refresh(edition)
+
+        if args.export or args.demo:
+            exported = export_handoff(session, cfg, edition)
+            if not exported.ok:
+                print("Export failed:", file=sys.stderr)
+                for err in exported.errors:
+                    print(f"  - {err}", file=sys.stderr)
+                return 1
+            print(f"Exported: {exported.path}")
     return 0
 
 

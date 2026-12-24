@@ -173,7 +173,7 @@ def refresh_status(edition: Edition) -> None:
         return
     edition.status_detail = None
     pending_ai = [a for a in included if a.ai_status != "imported"]
-    if edition.status in (EditionStatus.GENERATED, EditionStatus.COMPLETE) and not edition.outputs_stale:
+    if edition.status in (EditionStatus.GENERATED, EditionStatus.COMPLETE, EditionStatus.EXPORTED) and not edition.outputs_stale:
         return
     edition.status = EditionStatus.READY_FOR_AI if pending_ai else EditionStatus.READY_FOR_REVIEW
 
@@ -181,7 +181,7 @@ def refresh_status(edition: Edition) -> None:
 def mark_edited(edition: Edition) -> None:
     edition.last_edited_at = utcnow()
     edition.edit_version = (edition.edit_version or 0) + 1
-    if edition.status in (EditionStatus.GENERATED, EditionStatus.COMPLETE):
+    if edition.status in (EditionStatus.GENERATED, EditionStatus.COMPLETE, EditionStatus.EXPORTED):
         edition.status = EditionStatus.READY_FOR_REVIEW
         edition.completed_at = None
 
