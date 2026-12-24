@@ -373,6 +373,7 @@ class Progress:
     stale: bool
     complete: bool
     collecting: bool
+    exported: bool = False
 
     @property
     def reviewed(self) -> int:
@@ -387,14 +388,16 @@ class Progress:
         return self.included > 0 and self.missing_summary == 0
 
     @property
+    def export_done(self) -> bool:
+        return self.exported and not self.stale
+
+    @property
     def current_step(self) -> str:
         if self.collecting:
             return "collect"
         if not self.review_done:
             return "review"
-        if not self.summaries_done:
-            return "summaries"
-        return "finish"
+        return "export"
 
 
 def edition_progress(edition: Edition, bullets_per_article: int) -> Progress:
@@ -415,4 +418,5 @@ def edition_progress(edition: Edition, bullets_per_article: int) -> Progress:
         stale=edition.outputs_stale,
         complete=edition.status == EditionStatus.COMPLETE,
         collecting=edition.status == EditionStatus.COLLECTING,
+        exported=edition.generated_at is not None,
     )

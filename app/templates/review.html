@@ -79,8 +79,8 @@
 <div class="empty">
   {% if tab == 'todo' %}
     <h2>All caught up ✓</h2>
-    <p>Every article has a decision. {% if p.included %}Next: add summaries.{% endif %}</p>
-    {% if p.included %}<a class="btn btn-primary" href="/e/{{ edition.id }}/summaries">Go to summaries →</a>{% endif %}
+    <p>Every article has a decision. {% if p.included %}Next: export the handoff file.{% endif %}</p>
+    {% if p.included %}<a class="btn btn-primary" href="/e/{{ edition.id }}/export">Go to export →</a>{% endif %}
   {% else %}<p class="muted">Nothing here.</p>{% endif %}
 </div>
 {% endif %}
@@ -91,6 +91,6 @@
 </form>
 {% elif p.review_done %}
 <div class="next-bar"><span>All {{ p.total }} articles reviewed — {{ p.included }} included.</span>
-  <a class="btn btn-primary" href="/e/{{ edition.id }}/summaries">Next: summaries →</a></div>
+  <a class="btn btn-primary" href="/e/{{ edition.id }}/export">Next: export →</a></div>
 {% endif %}
 {% endblock %}

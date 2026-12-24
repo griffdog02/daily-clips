@@ -165,6 +165,25 @@ def test_oversized_article_text_is_reported(session, cfg):
     assert article.title in result.oversized
 
 
+def test_export_page_shows_counts_and_download(client, session, cfg):
+    edition = collect_from_fixture(session, cfg, RUN_DATE).edition
+    page = client.get(f"/e/{edition.id}/export")
+    assert page.status_code == 200
+    assert "still need a decision" in page.text or "need a decision" in page.text
+    blocked = client.post(f"/e/{edition.id}/export")
+    assert blocked.status_code == 422
+    _review_all(session, edition)
+    exported = client.post(f"/e/{edition.id}/export", follow_redirects=False)
+    assert exported.status_code == 303
+    page = client.get(f"/e/{edition.id}/export")
+    assert "Last exported" in page.text and "Download" in page.text
+    dl = client.get(f"/e/{edition.id}/export/download")
+    assert dl.status_code == 200 and dl.content[:1] == b"{"
+    home = client.get("/")
+    # Fixture edition is dated 2026-12-01, so Today may not show it; the export page is the contract.
+    assert "Export" in client.get(f"/e/{edition.id}/review").text
+
+
 def test_cli_demo_exports_handoff(cfg, tmp_path, monkeypatch):
     from app.jobs.run_edition import main
 

@@ -112,7 +112,7 @@ def edition_entry(edition_id: int, db: Session = Depends(get_db)):
     if e is None:
         return RedirectResponse("/", status_code=303)
     step = progress_for(e).current_step
-    target = {"collect": "/", "review": "review", "summaries": "summaries", "finish": "finish"}[step]
+    target = {"collect": "/", "review": "review", "export": "export", "summaries": "export", "finish": "export"}[step]
     return RedirectResponse(target if target == "/" else f"/e/{edition_id}/{target}", status_code=303)
 
 

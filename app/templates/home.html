@@ -26,27 +26,22 @@
 
   {% else %}
     {% if p.complete %}
-      <h1>Today's clips are done. 🎉</h1>
-      <p class="lead">Marked complete {{ edition.completed_at|local }}{% if edition.reviewed_by %} by {{ edition.reviewed_by }}{% endif %}.</p>
-      <a class="btn btn-secondary btn-lg" href="/e/{{ edition.id }}/finish">View files</a>
+      <h1>Today's edition is complete.</h1>
+      <p class="lead">This older edition was marked complete {{ edition.completed_at|local }}{% if edition.reviewed_by %} by {{ edition.reviewed_by }}{% endif %}.</p>
+      <a class="btn btn-secondary btn-lg" href="/e/{{ edition.id }}/export">Open export</a>
     {% elif p.current_step == 'review' %}
       <h1>{{ plural(p.pending, 'article') }} to review.</h1>
       <p class="lead">We found {{ plural(p.total, 'new article') }} since the last edition{% if p.filtered %} and filtered out {{ p.filtered }} automatically{% endif %}. Decide which ones go in today's clips.</p>
       <a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/review">Start reviewing →</a>
-    {% elif p.current_step == 'summaries' %}
-      <h1>Articles reviewed. Time for summaries.</h1>
-      <p class="lead">{{ plural(p.missing_summary, 'included article') }} still {{ 'needs' if p.missing_summary == 1 else 'need' }} a summary.</p>
-      <a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/summaries">Add summaries →</a>
     {% else %}
-      <h1>{{ 'Refresh your files.' if p.stale else ('Ready to send.' if p.generated else 'Ready to create the Daily Clips.') }}</h1>
-      <p class="lead">{{ plural(p.included, 'article') }} with summaries{% if p.themes %} and {{ plural(p.themes, 'theme') }}{% endif %}.</p>
-      <a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/finish">{{ 'Download & send →' if p.generated and not p.stale else 'Create Daily Clips →' }}</a>
+      <h1>{{ 'Export is out of date.' if p.stale else ('Handoff file is ready.' if p.exported else 'Ready to export.') }}</h1>
+      <p class="lead">{{ plural(p.included, 'article') }} included. Export a JSON handoff file for summaries.</p>
+      <a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/export">{{ 'Download handoff →' if p.exported and not p.stale else 'Export for summaries →' }}</a>
     {% endif %}
 
     <ol class="mini-steps" aria-label="Progress">
       <li class="{{ 'done' if p.review_done else 'now' if p.current_step == 'review' }}"><span>1</span> Review articles</li>
-      <li class="{{ 'done' if p.summaries_done else 'now' if p.current_step == 'summaries' }}"><span>2</span> Summaries</li>
-      <li class="{{ 'done' if p.complete else 'now' if p.current_step == 'finish' }}"><span>3</span> Create &amp; send</li>
+      <li class="{{ 'done' if p.export_done else 'now' if p.current_step == 'export' }}"><span>2</span> Export</li>
     </ol>
   {% endif %}
 </section>
