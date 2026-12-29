@@ -27,6 +27,7 @@ def cfg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Config]:
     dbmod.dispose_engines()
     config = get_config()
     config.file.app.browser_profile_dir = tmp_path / "browser-profile"  # never the real signed-in profile
+    config.file.collection.browser_fallback = False  # never launch a real browser from tests
     dbmod.run_migrations()
     yield config
     dbmod.dispose_engines()

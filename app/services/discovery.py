@@ -20,6 +20,9 @@ AGO_PREFIX = re.compile(r"^\s*(\d+\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|mo
                         re.IGNORECASE)
 
 
+NO_LINKS = "no article links found on the page"
+
+
 @dataclass
 class DiscoveredItem:
     title: str
@@ -29,22 +32,26 @@ class DiscoveredItem:
     summary: str | None = None
     author: str | None = None
     published_at: datetime | None = None
+    feed_html: str | None = None  # the article itself, when the outlet publishes it in its feed
 
 
 @dataclass
 class SourceResult:
     key: str
     items: list[DiscoveredItem] = field(default_factory=list)
+    unconfirmed: list[DiscoveredItem] = field(default_factory=list)  # section-page links whose headline
+    # names no keyword; the collector reads the article before deciding
     seen: int = 0
     errors: list[str] = field(default_factory=list)
     blocked_urls: list[tuple[str, str]] = field(default_factory=list)  # (kind, url) for browser retry
+    refused: bool = False
     successes: int = 0
     duration_ms: int = 0
 
     @property
     def status(self) -> str:
         if self.successes == 0:
-            return "blocked" if self.blocked_urls else "failed"
+            return "blocked" if self.refused else "failed"
         return "ok"
 
 
@@ -67,7 +74,9 @@ def parse_feed_bytes(content: bytes) -> list[DiscoveredItem]:
             continue
         ts = e.get("published_parsed") or e.get("updated_parsed")
         published = datetime(*ts[:6], tzinfo=UTC).replace(tzinfo=None) if ts else None
+        content = max((c.get("value") or "" for c in e.get("content", [])), key=len, default="")
         out.append(DiscoveredItem(title=title, link=link, canonical_url=canonicalize_url(link), via="rss",
+                                  feed_html=content or None,
                                   summary=_text(e.get("summary")), author=_text(e.get("author")),
                                   published_at=published))
     return out
@@ -119,6 +128,7 @@ def discover_source(entry: SourceEntry, fetcher: Fetcher, max_items: int) -> Sou
         if not r.ok:
             res.errors.append(f"Feed {url}: {r.error}")
             if r.blocked:
+                res.refused = True
                 res.blocked_urls.append(("feed", url))
             continue
         try:
@@ -133,23 +143,42 @@ def discover_source(entry: SourceEntry, fetcher: Fetcher, max_items: int) -> Sou
         if not r.ok:
             res.errors.append(f"Page {page.url}: {r.error}")
             if r.blocked:
+                res.refused = True
                 res.blocked_urls.append(("listing", page.url))
             continue
+        items = parse_listing(r.text, r.final_url or page.url, page)
+        if not items:  # built by scripts, or the layout changed: never report that as "nothing new"
+            res.errors.append(f"Page {page.url}: {NO_LINKS}")
+            res.blocked_urls.append(("listing", page.url))
+            continue
         res.successes += 1
-        collected += parse_listing(r.text, r.final_url or page.url, page)
+        collected += items
     finish(res, entry, collected, max_items)
     res.duration_ms = int((time.monotonic() - start) * 1000)
     return res
 
 
 def finish(res: SourceResult, entry: SourceEntry, collected: list[DiscoveredItem], max_items: int) -> None:
-    """De-duplicate (feed metadata beats listing), keyword-filter, and cap."""
+    """De-duplicate (feed metadata beats listing), keyword-filter, and cap feed and section-page items
+    separately so a long section page can't push out feed items."""
     res.seen += len(collected)
-    merged: dict[str, DiscoveredItem] = {i.canonical_url: i for i in res.items}
+    merged: dict[str, DiscoveredItem] = {i.canonical_url: i for i in [*res.items, *res.unconfirmed]}
     for item in collected:
         prev = merged.get(item.canonical_url)
         if prev is None or (prev.via == "listing" and item.via == "rss"):
             merged[item.canonical_url] = item
-    kept = [i for i in merged.values() if keyword_match(i, entry.require_keywords)]
-    kept.sort(key=lambda i: i.published_at or datetime.max, reverse=True)
-    res.items = kept[:max_items]
+    matched = [i for i in merged.values() if keyword_match(i, entry.require_keywords)]
+    rss = sorted((i for i in matched if i.via == "rss"),
+                 key=lambda i: i.published_at or datetime.max, reverse=True)
+    listing = [i for i in matched if i.via == "listing"]
+    res.items = rss[:max_items] + listing[:max_items]
+    kept = {id(i) for i in matched}
+    res.unconfirmed = [i for i in merged.values() if i.via == "listing" and id(i) not in kept][:max_items]
+
+
+def mentions_enough(title: str | None, body: str | None, keywords: list[str]) -> bool:
+    """For a section-page link whose headline names no keyword: is the article itself about us?"""
+    if any(k.lower() in (title or "").lower() for k in keywords):
+        return True
+    text = (body or "").lower()
+    return sum(text.count(k.lower()) for k in keywords) >= 2

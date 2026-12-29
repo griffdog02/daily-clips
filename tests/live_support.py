@@ -88,6 +88,9 @@ class FakeBrowser:
     def __exit__(self, *exc):
         return None
 
+    def close(self):
+        return None
+
     def fetch(self, url: str) -> BrowserPage:
         self.fetched.append(url)
         if url == "https://league.test/story/2":

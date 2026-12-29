@@ -19,11 +19,10 @@ from sqlalchemy.orm import Session
 
 from app.models import Article, Artifact, Edition, EditionTheme, FeedItem, Source, SourceCheck
 from app.services import runner
-from app.services.editions import set_lookback_override
+from app.services.editions import LOOKBACK_CHOICES, set_lookback_override
 from app.settings import Config
 
 log = logging.getLogger(__name__)
-LOOKBACK_CHOICES = (24, 48, 72, 168)
 
 
 class ResetRefused(RuntimeError):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as htmlmod
 import json
 import re
 from dataclasses import dataclass
@@ -10,7 +11,7 @@ from datetime import UTC, datetime
 import trafilatura
 from lxml import html as lxml_html
 
-from app.services.cleanup import clean_body
+from app.services.cleanup import clean_body, word_count
 
 
 @dataclass
@@ -51,13 +52,13 @@ META_DATE_SELECTORS = [
 ]
 
 
-def _json_ld_dates(doc) -> list[str]:
+def _json_ld_strings(doc, key: str) -> list[str]:
     found: list[str] = []
 
     def walk(node):
         if isinstance(node, dict):
-            if isinstance(node.get("datePublished"), str):
-                found.append(node["datePublished"])
+            if isinstance(node.get(key), str):
+                found.append(node[key])
             for v in node.values():
                 walk(v)
         elif isinstance(node, list):
@@ -81,7 +82,7 @@ def precise_published(html: str) -> datetime | None:
     except (ValueError, lxml_html.etree.ParserError):
         return None
     candidates = [v for sel in META_DATE_SELECTORS for v in doc.xpath(sel)]
-    candidates += _json_ld_dates(doc)
+    candidates += _json_ld_strings(doc, "datePublished")
     candidates += doc.xpath("//article//time/@datetime") + doc.xpath("//time/@datetime")
     for c in candidates:
         dt = _parse_date(c)
@@ -124,13 +125,70 @@ def markdown_to_blocks(md: str, title: str | None) -> str:
     return clean_body("\n".join(out))
 
 
+THIN_BODY_WORDS = 80
+
+
+def _extract_body(html: str, url: str, title: str | None) -> str:
+    """Strict extraction first. Some station sites (KING 5) wrap every paragraph in its own block, which
+    the strict pass can discard, so a thin result falls back to a looser pass and then to the
+    article text the publisher puts in the page's own structured data."""
+    def run(**mode) -> str:
+        md = trafilatura.extract(html, url=url, output_format="markdown", include_formatting=True,
+                                 include_comments=False, include_tables=False, **mode) or ""
+        return markdown_to_blocks(md, title)
+
+    body = run(favor_precision=True)
+    if word_count(body) >= THIN_BODY_WORDS and "\n\n" in body:
+        return body
+    candidates = [body, run(favor_recall=True), _structured_body(html)]
+    most = max(word_count(c) for c in candidates)
+    # Among versions that are equally complete, keep the one that still has its paragraphs.
+    return max((c for c in candidates if word_count(c) >= 0.9 * most), key=lambda c: c.count("\n\n"))
+
+
+def _structured_body(html: str) -> str:
+    try:
+        doc = lxml_html.fromstring(html)
+    except (ValueError, lxml_html.etree.ParserError):
+        return ""
+    texts = _json_ld_strings(doc, "articleBody")
+    if not texts:
+        return ""
+    text = htmlmod.unescape(max(texts, key=len))
+    text = re.sub(r"</p>|<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"<[^>]+>", "", text)
+    return clean_body(re.sub(r"\s*\n\s*", "\n\n", text.strip()))
+
+
+def feed_article_body(fragment: str) -> str:
+    """Article text from the HTML an outlet puts in its own feed (WordPress content:encoded)."""
+    try:
+        doc = lxml_html.fromstring(f"<div>{fragment}</div>")
+    except (ValueError, lxml_html.etree.ParserError):
+        return ""
+    for junk in doc.xpath(".//script|.//style|.//figure|.//iframe"):
+        junk.drop_tree()
+    out: list[str] = []
+    for el in doc.iter("p", "h2", "h3", "h4", "li"):
+        text = re.sub(r"\s+", " ", el.text_content()).strip()
+        if not text or re.match(r"^The post .+ appeared first on .+$", text):
+            continue
+        quoted = any(a.tag == "blockquote" for a in el.iterancestors())
+        prefix = {"h2": "## ", "h3": "## ", "h4": "## ", "li": "- "}.get(el.tag, "> " if quoted else "")
+        joined = el.tag == "li" and out and out[-1].startswith("- ")
+        if joined:
+            out[-1] += "\n- " + text
+        else:
+            out.append(prefix + text)
+    return clean_body("\n\n".join(out))
+
+
 def extract_article(html: str, url: str) -> Extracted:
     meta = trafilatura.extract_metadata(html, default_url=url)
     title = meta.title if meta else None
-    md = trafilatura.extract(html, url=url, output_format="markdown", include_formatting=True,
-                             include_comments=False, include_tables=False, favor_precision=True) or ""
+    body = _extract_body(html, url, title)
     return Extracted(
-        body=markdown_to_blocks(md, title),
+        body=body,
         title=title,
         author=(meta.author if meta else None) or None,
         published_at=precise_published(html) or _parse_date(meta.date if meta else None),

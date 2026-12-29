@@ -14,7 +14,7 @@ from app.services.browser import open_signin_window, playwright_installed, signi
 from app.services.discovery import parse_feed_bytes
 from app.services.fetch import Fetcher
 from app.services.relevance import deterministic_exclusion
-from app.services.sources import load_source_entries, match_source, sync_sources
+from app.services.sources import load_source_entries, match_source, signin_urls, sync_sources
 from app.services.normalize import host_of
 from app.settings import get_config
 from app.web import templates
@@ -57,9 +57,7 @@ def start_signin(db: Session = Depends(get_db)):
                                 status_code=303)
     if not _signin_lock.acquire(blocking=False):
         return RedirectResponse("/sources?error=" + quote("The sign-in window is already open."), status_code=303)
-    entries = load_source_entries(cfg.sources_path)
-    urls = [e.homepage_url for e in entries if e.homepage_url and (e.requires_auth or e.retrieval == "browser")]
-    urls += [e.homepage_url for e in entries if e.homepage_url and e.homepage_url not in urls]
+    urls = signin_urls(load_source_entries(cfg.sources_path))
 
     def work():
         try:
@@ -69,7 +67,7 @@ def start_signin(db: Session = Depends(get_db)):
 
     threading.Thread(target=work, name="publisher-signin", daemon=True).start()
     return RedirectResponse("/sources?msg=" + quote(
-        "An Edge window opened on this computer with a tab for each publisher. Sign in where needed, "
+        "An Edge window opened on this computer with a tab for each subscription outlet. Sign in, "
         "then close the window."), status_code=303)
 
 

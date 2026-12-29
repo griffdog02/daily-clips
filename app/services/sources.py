@@ -50,6 +50,12 @@ def load_source_entries(path: Path) -> list[SourceEntry]:
     return data.sources
 
 
+def signin_urls(entries: list[SourceEntry]) -> list[str]:
+    """Only outlets that really need an account. Free outlets never ask PR to sign in."""
+    return [e.homepage_url for e in entries
+            if e.active and e.homepage_url and (e.requires_auth or e.retrieval == "browser")]
+
+
 def sync_sources(session: Session, entries: list[SourceEntry]) -> list[Source]:
     """Upsert configured sources by key. Sources removed from config are deactivated, not deleted."""
     existing = {s.key: s for s in session.scalars(select(Source))}

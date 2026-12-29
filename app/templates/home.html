@@ -1,13 +1,21 @@
 {% extends "base.html" %}
 {% from "_ui.html" import outlet_badge %}
 {% block title %}Today{% endblock %}
+{% macro timeframe(id) %}
+<label class="timeframe" for="{{ id }}">Look back
+  <select id="{{ id }}" name="lookback_hours">
+    {% for o in timeframes %}<option value="{{ o.hours }}"{% if o.selected %} selected{% endif %}>{{ o.label }} (since {{ o.start|local('%a, %b %-d, %-I:%M %p') }})</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
 {% block content %}
 <section class="hero">
   <p class="eyebrow">{{ today|long_date }}</p>
 
   {% if running or (edition and edition.status == 'collecting') %}
     <h1>Collecting today's coverage…</h1>
-    <p class="lead">Checking all {{ sources.total }} sources and reading new articles. This usually takes under a minute.</p>
+    <p class="lead">Checking all {{ sources.total }} sources and reading new articles. This usually takes a minute or two, longer when outlets have to be opened in Edge.</p>
     <div class="progress-block" data-poll="/api/collection-status">
       <div class="progress"><div class="progress-fill indeterminate" data-progress-fill></div></div>
       <p class="muted" data-progress-text>{{ edition.status_detail if edition and edition.status_detail else 'Starting…' }}</p>
@@ -17,12 +25,12 @@
   {% elif not edition %}
     <h1>Good morning.</h1>
     <p class="lead">Today's coverage hasn't been collected yet. Click below and the app will check every approved outlet for new Seahawks stories.</p>
-    <form method="post" action="/collect"><button class="btn btn-primary btn-lg" type="submit">Collect today's coverage</button></form>
+    <form method="post" action="/collect" class="collect-form">{{ timeframe("lookback") }}<button class="btn btn-primary btn-lg" type="submit">Collect today's coverage</button></form>
 
   {% elif edition.status == 'failed' %}
     <h1>Collection ran into a problem.</h1>
     <p class="lead">{{ edition.status_detail }}</p>
-    <form method="post" action="/collect"><button class="btn btn-primary btn-lg" type="submit">Try again</button></form>
+    <form method="post" action="/collect" class="collect-form">{{ timeframe("lookback") }}<button class="btn btn-primary btn-lg" type="submit">Try again</button></form>
 
   {% else %}
     {% if p.complete %}
@@ -31,7 +39,7 @@
       <a class="btn btn-secondary btn-lg" href="/e/{{ edition.id }}/export">Open export</a>
     {% elif p.current_step == 'review' %}
       <h1>{{ plural(p.pending, 'article') }} to review.</h1>
-      <p class="lead">We found {{ plural(p.total, 'new article') }} since the last edition{% if p.filtered %} and filtered out {{ p.filtered }} automatically{% endif %}. Decide which ones go in today's clips.</p>
+      <p class="lead">We found {{ plural(p.total, 'new article') }} published since {{ edition.coverage_start|local }}{% if p.filtered %} and filtered out {{ p.filtered }} automatically{% endif %}. Decide which ones go in today's clips.</p>
       <a class="btn btn-primary btn-lg" href="/e/{{ edition.id }}/review">Start reviewing →</a>
     {% else %}
       <h1>{{ 'Export is out of date.' if p.stale else ('Handoff file is ready.' if p.exported else 'Ready to export.') }}</h1>
@@ -67,6 +75,7 @@
   <p class="muted">Sample (fixture) edition — no live sources were checked.</p>
   {% endif %}
   <form method="post" action="/collect" class="inline-form">
+    {{ timeframe("lookback-again") }}
     <button class="btn btn-ghost" type="submit">Check for new articles again</button>
     <span class="muted small">Adds anything new. Your decisions and edits are kept.</span>
   </form>

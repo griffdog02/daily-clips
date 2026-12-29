@@ -48,7 +48,7 @@ collection:
   max_items_per_source: 30
   max_workers: 6
   respect_robots_txt: true
-  first_run_lookback_hours: 24   # first-ever run (Mondays: back to Friday's run time)
+  first_run_lookback_hours: 24   # preselected timeframe: 24 = since schedule.run_time the day before (Mondays: 72)
   # Signed-in Edge profile for paywalled/blocked publishers (see README "Publisher sign-in").
   # The app stores no passwords; Edge keeps its own session cookies in app.browser_profile_dir.
   browser_fallback: true

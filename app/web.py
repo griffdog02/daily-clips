@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app import __version__
 from app.models import Article, Edition
 from app.services.cleanup import iter_blocks
+from app.services.discovery import NO_LINKS
 from app.services.editions import EXCLUDE_REASONS, edition_progress
 from app.settings import get_config
 
@@ -91,17 +92,22 @@ def check_message(check) -> str:
         code = next((c for c in ("402", "403", "401", "429") if f"HTTP {c}" in detail), None)
         why = {"402": "shows a paywall to automated requests", "401": "requires a sign-in",
                "429": "is rate-limiting us"}.get(code, "blocks automated requests")
-        return f"This outlet {why}. Use Publisher sign-in with the team's subscription, or cover it with RSS.app."
+        if check.source.requires_auth:
+            return f"This outlet {why}. Use Publisher sign-in with the team's subscription, or cover it with RSS.app."
+        return ("This outlet is free to read but turned the app away. Signing in won't help. "
+                "Check it by hand today, or cover it with RSS.app.")
     if check.status == "failed":
         if "robots.txt" in detail:
             return "The outlet asks automated tools not to read this page (robots.txt)."
         if "Timed out" in detail:
             return "The outlet didn't respond in time. It will be retried on the next run."
+        if NO_LINKS in detail:
+            return "The page opened, but no article links were found on it. Its layout may have changed."
         if "No feeds or section pages" in detail:
             return "No feed or page is configured for this outlet."
         return "Couldn't read this outlet's feed or page. It will be retried on the next run."
     if check.status == "no_new":
-        return "Checked - nothing new since the last edition."
+        return "Checked - nothing new in this timeframe."
     return f"{check.items_in_window} new"
 
 

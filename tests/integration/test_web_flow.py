@@ -27,10 +27,10 @@ def test_health_and_today_page(client):
 
 def test_collect_button_starts_background_run(client, monkeypatch):
     calls = []
-    monkeypatch.setattr("app.services.runner.start_collection", lambda d: calls.append(d) or True)
+    monkeypatch.setattr("app.services.runner.start_collection", lambda d, h: calls.append((d, h)) or True)
     r = client.post("/collect", follow_redirects=False)
     assert r.status_code == 303 and len(calls) == 1
-    monkeypatch.setattr("app.services.runner.start_collection", lambda d: False)
+    monkeypatch.setattr("app.services.runner.start_collection", lambda d, h: False)
     r = client.post("/collect", follow_redirects=False)
     assert "already running" in r.headers["location"].replace("%20", " ")
 

@@ -22,7 +22,7 @@ def is_running() -> bool:
     return _lock.locked()
 
 
-def start_collection(run_date: date) -> bool:
+def start_collection(run_date: date, lookback_hours: int | None = None) -> bool:
     if not _lock.acquire(blocking=False):
         return False
 
@@ -31,7 +31,7 @@ def start_collection(run_date: date) -> bool:
 
         try:
             with session_factory()() as session:
-                collect_live(session, get_config(), run_date)
+                collect_live(session, get_config(), run_date, lookback_hours=lookback_hours)
         except Exception as exc:  # noqa: BLE001 - surface every failure in the UI
             log.exception("collection_crashed date=%s", run_date)
             with session_factory()() as session:
