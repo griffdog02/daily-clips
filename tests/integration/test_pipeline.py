@@ -1,7 +1,13 @@
 """Service-level fixture flow: RSS -> edition, plus idempotency."""
 
 from app.models import Edition
-from app.services.editions import collect_from_fixture, decide_article, ordered_included
+from app.services.editions import (
+    collect_from_fixture,
+    decide_article,
+    include_remaining,
+    lookback_start,
+    ordered_included,
+)
 from tests.conftest import FIXTURES, RUN_DATE
 
 
@@ -58,10 +64,11 @@ def test_unreadable_feed_fails_loudly(session, cfg, tmp_path):
 
 def test_previously_processed_excluded_next_day(session, cfg):
     from datetime import date
-    _collect(session, cfg)
+    e1 = _collect(session, cfg).edition
+    include_remaining(session, e1)
     e2 = collect_from_fixture(session, cfg, date(2026, 12, 2)).edition
     assert e2.included_count == 0
     assert sum("Previously processed" in (a.exclusion_reason or "") for a in e2.articles) == 2
-    # Coverage window chains from the previous successful edition.
+    # The timeframe is fixed: 6 AM the day before, whatever the previous edition covered.
     e1 = session.query(Edition).filter_by(run_date=RUN_DATE).one()
-    assert e2.coverage_start == e1.coverage_end
+    assert e2.coverage_start == lookback_start(cfg, e2.run_date, 24)

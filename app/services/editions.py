@@ -56,56 +56,71 @@ def excluded(edition: Edition) -> list[Article]:
 
 # ---------------------------------------------------------------- collection
 
-def _coverage_window(session: Session, cfg: Config, run_date: date) -> tuple[datetime, datetime]:
-    """Previous successful collection -> this run. First run: previous weekday's run time."""
-    hh, mm = (int(x) for x in cfg.file.schedule.run_time.split(":"))
-    end_local = datetime.combine(run_date, time(hh, mm), tzinfo=cfg.tz)
-    end = _to_utc_naive(end_local)
-    prev = session.scalar(
-        select(Edition)
-        .where(Edition.run_date < run_date, Edition.collected_at.is_not(None))
-        .order_by(Edition.run_date.desc())
-    )
-    if prev and prev.coverage_end:
-        return prev.coverage_end, end
-    override = consume_lookback_override(cfg)  # set by "reset data" for demos
-    if override:
-        start_local = (datetime.now(cfg.tz) if run_date == datetime.now(cfg.tz).date() else end_local)
-        return _to_utc_naive(start_local - timedelta(hours=override)), end
-    if run_date.weekday() == 0 and cfg.file.schedule.weekdays_only:
-        return _to_utc_naive(end_local - timedelta(days=3)), end  # Monday covers the weekend
-    return _to_utc_naive(end_local - timedelta(hours=cfg.collection.first_run_lookback_hours)), end
-
-
+LOOKBACK_CHOICES = (24, 48, 72, 168)
 LOOKBACK_FILE = "next-first-run-lookback-hours.txt"
 
 
+def lookback_start(cfg: Config, run_date: date, hours: int) -> datetime:
+    """Start of the timeframe (naive UTC). It is counted in whole mornings, not elapsed hours:
+    24 hours = the run time (6 AM) on the previous day, 48 = two days before, and so on."""
+    hh, mm = (int(x) for x in cfg.file.schedule.run_time.split(":"))
+    first_day = run_date - timedelta(days=max(1, -(-hours // 24)))
+    return _to_utc_naive(datetime.combine(first_day, time(hh, mm), tzinfo=cfg.tz))
+
+
+def _scheduled_end(cfg: Config, run_date: date) -> datetime:
+    hh, mm = (int(x) for x in cfg.file.schedule.run_time.split(":"))
+    return _to_utc_naive(datetime.combine(run_date, time(hh, mm), tzinfo=cfg.tz))
+
+
+def default_lookback(cfg: Config, run_date: date, edition: Edition | None = None) -> int:
+    """The timeframe to use (and preselect) when nobody has picked one: what this edition already
+    covers, else the choice made on the Start fresh page, else 72 on Mondays, else the config value."""
+    if edition is not None and edition.coverage_start:
+        first_day = edition.coverage_start.replace(tzinfo=UTC).astimezone(cfg.tz).date()
+        hours = (run_date - first_day).days * 24
+    else:
+        hours = _read_lookback_override(cfg)
+        if hours is None and run_date.weekday() == 0 and cfg.file.schedule.weekdays_only:
+            hours = 72  # Monday covers the weekend
+        hours = hours or cfg.collection.first_run_lookback_hours
+    return next((c for c in LOOKBACK_CHOICES if c >= hours), LOOKBACK_CHOICES[-1])
+
+
 def set_lookback_override(cfg: Config, hours: int) -> None:
-    """One-time: the next first collection (after a reset) looks back this many hours from now."""
+    """One-time: the next first collection (after a reset) uses this timeframe unless PR picks another."""
     cfg.data_dir.mkdir(parents=True, exist_ok=True)
     (cfg.data_dir / LOOKBACK_FILE).write_text(str(int(hours)), encoding="utf-8")
 
 
-def consume_lookback_override(cfg: Config) -> int | None:
+def _read_lookback_override(cfg: Config) -> int | None:
     path = cfg.data_dir / LOOKBACK_FILE
     if not path.exists():
         return None
     try:
         hours = int(path.read_text(encoding="utf-8").strip())
     except ValueError:
-        hours = None
-    path.unlink(missing_ok=True)
-    return hours if hours and 1 <= hours <= 24 * 14 else None
+        return None
+    return hours if 1 <= hours <= 24 * 14 else None
+
+
+def consume_lookback_override(cfg: Config) -> int | None:
+    hours = _read_lookback_override(cfg)
+    (cfg.data_dir / LOOKBACK_FILE).unlink(missing_ok=True)
+    return hours
 
 
 def _to_utc_naive(dt: datetime) -> datetime:
     return dt.astimezone(UTC).replace(tzinfo=None)
 
 
-def get_or_create_edition(session: Session, cfg: Config, run_date: date, mode: str) -> Edition:
+def get_or_create_edition(session: Session, cfg: Config, run_date: date, mode: str,
+                          lookback_hours: int | None = None) -> Edition:
     edition = get_edition_by_date(session, run_date)
     if edition is None:
-        start, end = _coverage_window(session, cfg, run_date)
+        hours = lookback_hours or default_lookback(cfg, run_date)
+        consume_lookback_override(cfg)
+        start, end = lookback_start(cfg, run_date, hours), _scheduled_end(cfg, run_date)
         edition = Edition(
             run_date=run_date,
             collection_mode=mode,
@@ -120,10 +135,13 @@ def get_or_create_edition(session: Session, cfg: Config, run_date: date, mode: s
 
 
 def _previously_processed(session: Session, canonical: str, run_date: date) -> str | None:
+    """Timeframes of consecutive editions overlap, so anything PR already decided (either way) is not
+    asked again. Articles left undecided in an earlier edition do come back."""
     row = session.execute(
         select(Edition.run_date)
         .join(Article, Article.edition_id == Edition.id)
-        .where(Article.canonical_url == canonical, Edition.run_date < run_date, Article.included.is_(True))
+        .where(Article.canonical_url == canonical, Edition.run_date < run_date,
+               Article.review_status == "reviewed")
         .order_by(Edition.run_date.desc())
     ).first()
     return row[0].isoformat() if row else None

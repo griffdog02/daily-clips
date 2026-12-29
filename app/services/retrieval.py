@@ -17,7 +17,8 @@ from typing import Literal, Protocol
 import yaml
 
 from app.services import cleanup
-from app.services.extract import Extracted, extract_article
+from app.services.browser import BrowserPage
+from app.services.extract import Extracted, extract_article, feed_article_body
 from app.services.fetch import Fetcher
 from app.services.normalize import canonicalize_url
 
@@ -72,33 +73,54 @@ def result_from_extracted(ex: Extracted, raw_html: str, url: str, method: str) -
                           page_title=ex.title, author=ex.author, published_at=ex.published_at, method=method)
     if not words:
         res.error = "No article text found on the page (it may be a video, photo, or audio page)"
+        res.needs_browser = method == "http"  # the text may only appear once the page's scripts run
     if gated:
         res.needs_browser = True
-        if gated:
-            res.raw_text = (ex.body or "") + "\nalready a subscriber"  # surfaces the login warning
+        res.raw_text = (ex.body or "") + "\nalready a subscriber"  # surfaces the login warning
     return res
 
 
+MIN_FEED_WORDS = 100  # anything shorter is a teaser, not the article
+
+
 class LiveRetriever:
-    def __init__(self, fetcher: Fetcher, cache: dict[str, tuple[Extracted, str, str]] | None = None):
+    def __init__(self, fetcher: Fetcher, cache: dict[str, tuple[Extracted, str, str, str]] | None = None):
         self.fetcher = fetcher
         self.cache = cache if cache is not None else {}
+        self.feed_html: dict[str, str] = {}  # canonical URL -> article text the outlet put in its feed
         self._lock = threading.Lock()
 
     def fetch(self, url: str, retrieval: str = "http") -> RetrievalResult:
-        if retrieval == "browser":
-            return RetrievalResult("failed", needs_browser=True,
-                                   error="Publisher requires a signed-in browser")
         key = canonicalize_url(url)
         with self._lock:
             cached = self.cache.get(key)
         if cached:
-            ex, raw_html, final = cached
-            return result_from_extracted(ex, raw_html, final, "http")
+            return result_from_extracted(*cached)
+        if retrieval == "browser":
+            return RetrievalResult("failed", needs_browser=True,
+                                   error="Publisher requires a signed-in browser")
         r = self.fetcher.get(url)
         if not r.ok:
+            body = feed_article_body(self.feed_html.get(key, ""))
+            if cleanup.word_count(body) >= MIN_FEED_WORDS:  # page refused, but the feed carries the story
+                return RetrievalResult("succeeded", body=body, raw_text=body, resolved_url=url, method="feed")
             return RetrievalResult("failed", error=r.error, needs_browser=r.blocked)
-        ex = extract_article(r.text, r.final_url or url)
+        return self.remember(url, r.text, r.final_url or url, "http")
+
+    def remember(self, url: str, html: str, final_url: str, method: str) -> RetrievalResult:
+        """Extract a page once and keep it for the rest of the run."""
+        entry = (extract_article(html, final_url), html, final_url, method)
         with self._lock:
-            self.cache[key] = (ex, r.text, r.final_url or url)
-        return result_from_extracted(ex, r.text, r.final_url or url, "http")
+            self.cache[canonicalize_url(url)] = entry
+        return result_from_extracted(*entry)
+
+
+def browser_result(page: BrowserPage, url: str) -> RetrievalResult:
+    """An article page opened in Edge. A refusal page is a failure, never article text."""
+    if page.error or not page.html:
+        return RetrievalResult("failed", error=page.error or "The page was empty", method="browser")
+    final = page.final_url or url
+    res = result_from_extracted(extract_article(page.html, final), page.html, final, "browser")
+    if (page.status or 200) >= 400 and cleanup.word_count(res.body or "") < 150:
+        return RetrievalResult("failed", error=f"HTTP {page.status} in Edge", method="browser")
+    return res

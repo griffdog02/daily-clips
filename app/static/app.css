@@ -101,6 +101,9 @@ label.check, label.radio { display: flex; gap: 8px; align-items: center; padding
 .mini-steps li.done span { background: #69be28; border-color: #69be28; color: var(--navy); }
 .progress-block { max-width: 620px; } .hero .progress { background: rgba(255,255,255,.18); } .hero .progress-fill { background: #69be28; }
 .hero .muted { color: #c2d3e8; }
+.collect-form { max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.timeframe { max-width: 100%; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+.timeframe select { font-weight: 400; min-width: 0; max-width: 100%; }
 .health-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
 .health-line .sep { color: var(--grey-line); }
 .dot-ok, .dot-bad { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--green-line); } .dot-bad { background: var(--red-line); }

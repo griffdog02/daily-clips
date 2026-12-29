@@ -21,25 +21,28 @@ from sqlalchemy.orm import Session
 
 from app.models import Article, Edition, EditionStatus, Source, SourceCheck, utcnow
 from app.services import cleanup
-from app.services.browser import BrowserFetcher, browser_available
+from app.services.browser import BrowserFetcher, browser_available, profile_ready
 from app.services.bundle import known_dates, upsert_items, write_bundle
 from app.services.discovery import (
+    NO_LINKS,
     DiscoveredItem,
     SourceResult,
     discover_source,
     finish,
+    mentions_enough,
     parse_feed_bytes,
     parse_listing,
 )
 from app.services.editions import (
     CollectionResult,
     _previously_processed,
+    default_lookback,
     get_or_create_edition,
+    lookback_start,
     mark_edited,
     refresh_status,
 )
 from app.services.handoff import mark_export_stale_if_needed
-from app.services.extract import extract_article
 from app.services.feeds import FeedError, FeedItem, parse_feed
 from app.services.fetch import Fetcher
 from app.services.normalize import canonicalize_url, host_of
@@ -49,7 +52,7 @@ from app.services.retrieval import (
     LiveRetriever,
     RetrievalResult,
     Retriever,
-    result_from_extracted,
+    browser_result,
 )
 from app.services.sources import SourceEntry, load_source_entries, match_source, sync_sources
 from app.settings import Config
@@ -103,20 +106,34 @@ def apply_retrieval(article: Article, res: RetrievalResult, cfg: Config) -> None
         short_threshold=cfg.processing.suspicious_short_body_words,
     )
     if res.needs_browser:
-        warnings.insert(0, "Possibly incomplete - the publisher limited access. Sign in to this "
-                           "publisher (Sources page) to retrieve the full article.")
+        warnings.insert(0, "Possibly incomplete - the publisher limited access. " + (
+            "Sign in to this publisher (Sources page) to retrieve the full article."
+            if _needs_account(article) else "Open the original to check."))
     article.warnings = warnings
 
 
-def _sign_in_hint(article: Article, res: RetrievalResult, browser_ok: bool) -> RetrievalResult:
-    auth_source = article.source is not None and (article.source.requires_auth or article.source.retrieval == "browser")
-    if res.status == "failed" and (res.needs_browser or auth_source) and res.error:
-        name = article.source.name if article.source else "this publisher"
-        if browser_ok:
+def _needs_account(article: Article) -> bool:
+    return article.source is not None and (article.source.requires_auth or article.source.retrieval == "browser")
+
+
+def _sign_in_hint(article: Article, res: RetrievalResult, browser_tried: bool, signed_in: bool) -> RetrievalResult:
+    """Say what to do about a failure. Only subscription outlets ever suggest signing in."""
+    if res.status != "failed" or not res.error:
+        return res
+    name = article.source.name if article.source else "this publisher"
+    if _needs_account(article):
+        if browser_tried and signed_in:
             res.error = f"{res.error}. The signed-in browser also couldn't load it - check the {name} sign-in."
         else:
             res.error = f"{res.error}. Sign in to {name} on the Sources page so the app can retrieve it."
+    elif res.needs_browser:
+        tried = " and Edge couldn't load it either" if browser_tried else ""
+        res.error = f"{res.error}{tried}. {name} needs no sign-in: use Open original to read it."
     return res
+
+
+def _better(first: RetrievalResult, second: RetrievalResult) -> RetrievalResult:
+    return second if cleanup.word_count(second.body or "") > cleanup.word_count(first.body or "") else first
 
 
 # ---------------------------------------------------------------- shared ingest
@@ -128,9 +145,9 @@ def ingest_items(
     items: list[FeedItem],
     retriever: Retriever,
     *,
-    window: bool,
+    window_start: datetime | None = None,
     progress: Progress | None = None,
-    browser_factory: BrowserFactory | None = None,
+    browser: BrowserFetcher | None = None,
 ) -> tuple[CollectionResult, Counter]:
     """Turn parsed feed items into Articles: map source, apply rules, retrieve text.
     Returns per-source counts of new in-window items. Idempotent per (edition, URL)."""
@@ -147,8 +164,8 @@ def ingest_items(
         if canonical in existing:
             result.already_present += 1
             continue
-        if window and item.published_at and edition.coverage_start and item.published_at < edition.coverage_start:
-            continue  # older than this edition's coverage window: not new coverage
+        if window_start and item.published_at and item.published_at < window_start:
+            continue  # published before the chosen timeframe
         host = host_of(canonical)
         source = match_source(host, sources)
         reason = deterministic_exclusion(
@@ -197,24 +214,26 @@ def ingest_items(
                 if progress:
                     progress(f"Reading articles ({done} of {total})", done, total)
 
-    needs_browser = [a for a in to_fetch if results[a.id].needs_browser]
-    browser_ok = bool(needs_browser) and browser_factory is not None
-    if browser_ok:
-        with browser_factory() as browser:
-            for i, a in enumerate(needs_browser, 1):
-                if progress:
-                    progress(f"Opening paywalled articles in the signed-in browser ({i} of {len(needs_browser)})",
-                             i, len(needs_browser))
-                page = browser.fetch(a.feed_url)
-                if page.error or not page.html:
-                    continue
-                ex = extract_article(page.html, page.final_url or a.feed_url)
-                second = result_from_extracted(ex, page.html, page.final_url or a.feed_url, "browser")
-                if cleanup.word_count(second.body or "") > cleanup.word_count(results[a.id].body or ""):
-                    results[a.id] = second
+    needs_browser = [a for a in to_fetch if results[a.id].needs_browser and results[a.id].method != "browser"]
+    if browser:
+        for i, a in enumerate(needs_browser, 1):
+            if progress:
+                progress(f"Opening articles in Edge ({i} of {len(needs_browser)})", i, len(needs_browser))
+            results[a.id] = _better(results[a.id], browser_result(browser.fetch(a.feed_url), a.feed_url))
 
     for a in to_fetch:
-        apply_retrieval(a, _sign_in_hint(a, results[a.id], browser_ok), cfg)
+        found = results[a.id].published_at
+        if window_start and a.published_at is None and found and found < window_start:
+            # The feed gave no date; the page shows it was published before the timeframe.
+            for row in known_dates(session, [a.canonical_url]).values():
+                row.published_at = found
+            existing.pop(a.canonical_url)
+            edition.articles.remove(a)
+            result.new_articles -= 1
+            if a.source:
+                in_window[a.source.key] -= 1
+            continue
+        apply_retrieval(a, _sign_in_hint(a, results[a.id], browser is not None, profile_ready(cfg)), cfg)
 
     for src in {a.source for a in existing.values() if a.source}:
         src.last_checked_at = now
@@ -249,7 +268,7 @@ def collect_from_fixture(
         items = parse_feed(feed_path)
     except FeedError as exc:
         return _fail(session, edition, f"Feed failed: {exc}")
-    result, _ = ingest_items(session, cfg, edition, items, retriever, window=False)
+    result, _ = ingest_items(session, cfg, edition, items, retriever)
     return result
 
 
@@ -270,50 +289,84 @@ def _browser_retry_discovery(res: SourceResult, entry: SourceEntry, browser: Bro
     for kind, url in res.blocked_urls:
         page = browser.fetch(url)
         if page.error or not page.html:
+            res.errors.append(f"{url}: Edge couldn't load it either ({page.error or 'empty page'})")
             continue
         try:
             if kind == "feed":
-                collected += parse_feed_bytes(page.html.encode("utf-8"))
+                found = parse_feed_bytes(page.html.encode("utf-8"))
             else:
                 lp = next(p for p in entry.listing_pages if p.url == url)
-                collected += parse_listing(page.html, page.final_url or url, lp)
-            res.successes += 1
-            res.errors.append(f"{url}: retrieved via signed-in browser")
+                found = parse_listing(page.html, page.final_url or url, lp)
         except (ValueError, StopIteration):
+            found = []
+        if not found:  # a refusal page or an empty shell is not "nothing new"
+            refused = (page.status or 200) >= 400
+            res.refused = res.refused or refused
+            res.errors.append(f"{url}: Edge got HTTP {page.status}" if refused else f"{url}: {NO_LINKS} in Edge")
             continue
+        collected += found
+        res.successes += 1
+        res.errors.append(f"{url}: retrieved in Edge")
     finish(res, entry, collected, max_items)
 
 
-def _resolve_listing_dates(session: Session, cfg: Config, results: dict[str, SourceResult],
-                           retriever: LiveRetriever, progress: Progress | None) -> None:
-    """Section pages have no dates. Read each *new* listing item once (cached for retrieval)."""
-    pending: list[DiscoveredItem] = []
-    for res in results.values():
-        undated = [i for i in res.items if i.via == "listing" and i.published_at is None]
+def _resolve_listing_items(session: Session, cfg: Config, entries: list[SourceEntry],
+                           results: dict[str, SourceResult], retriever: LiveRetriever,
+                           browser: BrowserFetcher | None, progress: Progress | None) -> None:
+    """Section pages have no dates, and some headlines name no keyword. Read each *new* link once
+    (cached for retrieval) to get its date and to confirm that it is about the team."""
+    pending: list[tuple[SourceEntry, DiscoveredItem]] = []
+    confirmed: dict[int, bool] = {}
+    for e in entries:
+        res = results[e.key]
+        undated = [i for i in [*res.items, *res.unconfirmed] if i.via == "listing" and i.published_at is None]
         known = known_dates(session, [i.canonical_url for i in undated])
         for it in undated:
-            row = known.get(it.canonical_url)
+            row = known.get(it.canonical_url)  # only relevant items are ever stored
+            confirmed[id(it)] = row is not None
             if row and row.published_at:
                 it.published_at, it.author = row.published_at, it.author or row.author
                 it.title = row.title or it.title
             else:
-                pending.append(it)
-    if not pending:
-        return
-    with ThreadPoolExecutor(max_workers=cfg.collection.max_workers) as pool:
-        futs = {pool.submit(retriever.fetch, it.link): it for it in pending}
-        for done, fut in enumerate(as_completed(futs), 1):
-            it = futs[fut]
-            try:
-                r = fut.result()
-            except Exception:  # noqa: BLE001
-                continue
-            if r.page_title:
-                it.title = r.page_title
-            it.author = it.author or r.author
-            it.published_at = r.published_at
+                pending.append((e, it))
+
+    def apply(e: SourceEntry, it: DiscoveredItem, r: RetrievalResult) -> None:
+        if r.status != "succeeded":
+            return
+        it.title = r.page_title or it.title
+        it.author = it.author or r.author
+        it.published_at = r.published_at or it.published_at
+        confirmed[id(it)] = confirmed[id(it)] or mentions_enough(r.page_title, r.body, e.require_keywords)
+
+    again: list[tuple[SourceEntry, DiscoveredItem]] = []
+    if pending:
+        with ThreadPoolExecutor(max_workers=cfg.collection.max_workers) as pool:
+            futs = {pool.submit(retriever.fetch, it.link, e.retrieval): (e, it) for e, it in pending}
+            for done, fut in enumerate(as_completed(futs), 1):
+                e, it = futs[fut]
+                try:
+                    r = fut.result()
+                except Exception:  # noqa: BLE001
+                    log.exception("listing_item_crashed url=%s", it.link)
+                    continue
+                apply(e, it, r)
+                if r.status == "failed" and r.needs_browser:
+                    again.append((e, it))
+                if progress:
+                    progress(f"Checking dates on section-page links ({done} of {len(pending)})", done, len(pending))
+    if browser:
+        for i, (e, it) in enumerate(again, 1):
             if progress:
-                progress(f"Checking dates on section-page links ({done} of {len(pending)})", done, len(pending))
+                progress(f"Opening {e.name} articles in Edge ({i} of {len(again)})", i, len(again))
+            page = browser.fetch(it.link)
+            r = browser_result(page, it.link)
+            if r.status == "succeeded":
+                r = retriever.remember(it.link, page.html, page.final_url or it.link, "browser")
+            apply(e, it, r)
+
+    for res in results.values():
+        res.items += [i for i in res.unconfirmed if confirmed.get(id(i))]
+        res.unconfirmed = []
 
 
 def collect_live(
@@ -323,15 +376,21 @@ def collect_live(
     *,
     fetcher: Fetcher | None = None,
     browser_factory: BrowserFactory | None = None,
+    lookback_hours: int | None = None,
 ) -> CollectionResult:
+    """Collect everything published in the timeframe (see ``editions.lookback_start``) up to now.
+    Running again, with the same or another timeframe, only adds articles."""
     entries = [e for e in load_source_entries(cfg.sources_path) if e.active]
     sources = {s.key: s for s in sync_sources(session, load_source_entries(cfg.sources_path))}
-    edition = get_or_create_edition(session, cfg, run_date, mode="live")
+    edition = get_or_create_edition(session, cfg, run_date, "live", lookback_hours)
     if edition.status in (EditionStatus.GENERATED, EditionStatus.COMPLETE):
         r = CollectionResult(edition=edition)
         r.errors.append("Edition already generated; collection skipped to protect reviewed work")
         return r
     edition.collection_mode = "live"
+    window_start = lookback_start(cfg, run_date, lookback_hours or default_lookback(cfg, run_date, edition))
+    # Articles already collected stay, so the edition covers the widest timeframe used so far.
+    edition.coverage_start = min(edition.coverage_start or window_start, window_start)
     now = utcnow()
     if run_date == _now_local(cfg).date():
         edition.coverage_end = now  # a manual run covers everything up to this moment
@@ -346,6 +405,7 @@ def collect_live(
         browser_factory = lambda: BrowserFetcher(cfg)  # noqa: E731
     retriever = LiveRetriever(fetcher)
     max_items = cfg.collection.max_items_per_source
+    browser = browser_factory() if browser_factory else None  # one Edge for the run, opened on first use
     try:
         if cfg.rss.mode == "rss_app":
             if not cfg.rss.bundle_url:
@@ -371,17 +431,19 @@ def collect_live(
                         results[e.key] = SourceResult(key=e.key, errors=[f"Unexpected error: {type(exc).__name__}"])
                     progress(f"Checking sources ({done} of {len(entries)}): {e.name}", done, len(entries))
 
-            blocked = [e for e in entries if results[e.key].blocked_urls and results[e.key].successes == 0]
-            if blocked and browser_factory:
-                with browser_factory() as browser:
-                    for i, e in enumerate(blocked, 1):
-                        progress(f"Trying {e.name} in the signed-in browser", i, len(blocked))
-                        _browser_retry_discovery(results[e.key], e, browser, max_items)
+            blocked = [e for e in entries if results[e.key].blocked_urls]
+            if browser:
+                for i, e in enumerate(blocked, 1):
+                    progress(f"Opening {e.name} in Edge", i, len(blocked))
+                    _browser_retry_discovery(results[e.key], e, browser, max_items)
 
-            _resolve_listing_dates(session, cfg, results, retriever, progress)
+            _resolve_listing_items(session, cfg, entries, results, retriever, browser, progress)
+            retriever.feed_html = {i.canonical_url: i.feed_html
+                                   for res in results.values() for i in res.items if i.feed_html}
             for e in entries:
                 upsert_items(session, sources[e.key], results[e.key].items)
-            bundle_path = write_bundle(session, cfg.data_dir / "bundle.xml", cfg.rss.bundle_window_days)
+            bundle_path = write_bundle(session, cfg.data_dir / "bundle.xml",
+                                       max(cfg.rss.bundle_window_days, (now - window_start).days + 1))
 
         # Same ingest path as RSS.app from here on.
         try:
@@ -389,9 +451,11 @@ def collect_live(
         except FeedError as exc:
             return _fail(session, edition, f"Bundle could not be parsed: {exc}")
         progress(f"Found {len(items)} items in the bundle; filtering to this edition", 0, 0)
-        result, in_window = ingest_items(session, cfg, edition, items, retriever, window=True,
-                                         progress=progress, browser_factory=browser_factory)
+        result, in_window = ingest_items(session, cfg, edition, items, retriever, window_start=window_start,
+                                         progress=progress, browser=browser)
     finally:
+        if browser:
+            browser.close()
         if own_fetcher:
             fetcher.close()
 
@@ -435,15 +499,11 @@ def retry_article(session: Session, cfg: Config, article: Article) -> None:
             res = LiveRetriever(fetcher).fetch(article.feed_url, article.source.retrieval if article.source else "http")
         finally:
             fetcher.close()
-        if res.needs_browser and browser_available(cfg):
+        use_browser = browser_available(cfg)
+        if res.needs_browser and use_browser:
             with BrowserFetcher(cfg) as b:
-                page = b.fetch(article.feed_url)
-            if page.html:
-                ex = extract_article(page.html, page.final_url or article.feed_url)
-                second = result_from_extracted(ex, page.html, page.final_url or article.feed_url, "browser")
-                if cleanup.word_count(second.body or "") > cleanup.word_count(res.body or ""):
-                    res = second
-        res = _sign_in_hint(article, res, browser_available(cfg))
+                res = _better(res, browser_result(b.fetch(article.feed_url), article.feed_url))
+        res = _sign_in_hint(article, res, use_browser, profile_ready(cfg))
     apply_retrieval(article, res, cfg)
     mark_edited(article.edition)
     refresh_status(article.edition)

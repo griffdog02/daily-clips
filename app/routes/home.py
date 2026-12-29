@@ -12,7 +12,13 @@ from app import __version__
 from app.db import get_db
 from app.models import Edition, Source
 from app.services import runner
-from app.services.editions import get_edition_by_date, recent_editions
+from app.services.editions import (
+    LOOKBACK_CHOICES,
+    default_lookback,
+    get_edition_by_date,
+    lookback_start,
+    recent_editions,
+)
 from app.settings import get_config
 from app.web import progress_for, templates
 
@@ -36,6 +42,14 @@ def source_summary(db: Session, edition: Edition | None) -> dict:
     }
 
 
+def timeframe_options(run_date: date, edition: Edition | None) -> list[dict]:
+    """Choices for the timeframe picker, each with the exact moment it reaches back to."""
+    cfg = get_config()
+    chosen = default_lookback(cfg, run_date, edition)
+    return [{"hours": h, "label": "1 week" if h == 168 else f"{h} hours",
+             "start": lookback_start(cfg, run_date, h), "selected": h == chosen} for h in LOOKBACK_CHOICES]
+
+
 @router.get("/")
 def home(request: Request, msg: str | None = None, error: str | None = None, db: Session = Depends(get_db)):
     t = today()
@@ -47,14 +61,17 @@ def home(request: Request, msg: str | None = None, error: str | None = None, db:
         "running": runner.is_running(),
         "sources": source_summary(db, edition),
         "recent": [e for e in recent_editions(db, 6) if e.run_date != t][:5],
+        "timeframes": timeframe_options(t, edition),
         "msg": msg, "error": error, "nav": "today",
     })
 
 
 @router.post("/collect")
-def collect(run_date: date | None = Form(None)):
+def collect(run_date: date | None = Form(None), lookback_hours: int | None = Form(None)):
     d = run_date or today()
-    if not runner.start_collection(d):
+    if lookback_hours is not None and lookback_hours not in LOOKBACK_CHOICES:
+        return RedirectResponse("/?error=" + quote("Pick one of the listed timeframes."), status_code=303)
+    if not runner.start_collection(d, lookback_hours):
         return RedirectResponse("/?error=" + quote("A collection is already running. Please wait for it to finish."),
                                 status_code=303)
     return RedirectResponse("/", status_code=303)
@@ -81,7 +98,7 @@ def editions(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/reset")
 def reset_page(request: Request, error: str | None = None, db: Session = Depends(get_db)):
-    from app.services.reset import LOOKBACK_CHOICES, data_counts
+    from app.services.reset import data_counts
 
     editions_n, articles_n = data_counts(db)
     return templates.TemplateResponse(request, "reset.html", {
@@ -102,7 +119,7 @@ def reset_data(lookback_hours: int = Form(48), confirm: str = Form(""), db: Sess
     except ResetRefused as exc:
         return RedirectResponse("/reset?error=" + quote(str(exc)), status_code=303)
     msg = (f"Started fresh. {r.editions} edition(s) and {r.articles} article(s) were archived. "
-           f"The next collection looks back {r.lookback_hours} hours.")
+           f"The {r.lookback_hours}-hour timeframe is preselected for the next collection.")
     return RedirectResponse("/?msg=" + quote(msg), status_code=303)
 
 

@@ -39,12 +39,18 @@ This opens <http://127.0.0.1:8501>. **Today** shows a single next step:
 
 | You see | What to do |
 | --- | --- |
-| *Good morning. Today's coverage hasn't been collected yet.* | **Collect today's coverage** (about 30 seconds; progress is shown live) |
+| *Good morning. Today's coverage hasn't been collected yet.* | Pick how far to **look back**, then **Collect today's coverage** (progress is shown live) |
 | *31 articles to review.* | **Start reviewing.** Amber cards need a decision. Open one, read it, click **Include** or **Exclude…** (with a quick reason). The next article opens automatically. Keys: `I` include, `X` exclude, `←`/`→` move. |
 | *Ready to export.* | Open **Export**, check the counts, then **Export for summaries**. Download `Daily Clips Handoff - YYYY-MM-DD.json` and import it in the Daily Clips artifact. |
 
+**Timeframe.** Each choice starts at 6 AM Pacific and runs up to the moment you click Collect. *24 hours*
+(the default) starts at 6 AM the previous day, *48 hours* at 6 AM two days before, then *72 hours* and
+*1 week*. Mondays preselect 72 hours to cover the weekend. The start hour is `schedule.run_time` in `config.yaml`.
+
 Notes:
 
+- Stories you already included or excluded in an earlier edition aren't asked again, even though
+  timeframes overlap. Stories left undecided come back.
 - Nothing disappears silently. Items filtered by a rule (Mailbag/Round Up, video, unapproved
   outlet, already in a previous edition) are under **Filtered out**, each with its reason. Open one
   to include it anyway.
@@ -53,7 +59,8 @@ Notes:
   pasted later.
 - Changing a decision or collecting a late story after an export marks the handoff *out of date*
   until you export again.
-- **Check for new articles again** on the Today page adds late stories and keeps your decisions.
+- **Check for new articles again** on the Today page adds late stories and keeps your decisions. Pick a longer
+  timeframe there to reach further back; a shorter one never removes anything.
 - **Deciding several at once:** tick the checkboxes on the cards (or **Select all**), then use
   **Include selected** or **Exclude selected**, with a reason, in the bar above the grid. It works
   on every tab, including *Filtered out*.
@@ -67,8 +74,8 @@ To run the morning flow again from scratch:
 What happens:
 - The database is **archived first** to `.runtime\data\archive\`, then cleared.
 - Settings, sources, publisher sign-in and exported files are kept.
-- The next **Collect today's coverage** looks back 24, 48, 72 or 168 hours, your choice. A
-  48-hour look-back typically gives about 40 articles.
+- The timeframe you pick is preselected for the next **Collect today's coverage**. 48 hours typically
+  gives about 40 articles.
 
 To bring old data back, stop the app and copy an archived `.db` file over
 `.runtime\data\dailyclips.db`.
@@ -80,7 +87,8 @@ The **Sources** page shows each outlet's last check: *OK*, *OK - nothing new*, *
 
 For each outlet in `config\sources.yaml`, the app reads its RSS feed and/or its Seahawks section
 page. League-wide feeds such as ESPN, CBS and PFT are filtered to items that mention the Seahawks
-or Seattle. Results go into the app's own RSS bundle at <http://127.0.0.1:8501/feeds/bundle.xml>.
+or Seattle. For section pages, a headline that names neither is kept if the article itself mentions
+them at least twice. Results go into the app's own RSS bundle at <http://127.0.0.1:8501/feeds/bundle.xml>.
 The edition is then built by reading that bundle, the same way it would read an **RSS.app** feed.
 
 **Switching to RSS.app later** means setting `rss.mode: rss_app` and `rss.bundle_url` in
@@ -96,19 +104,24 @@ Collection is deliberately polite:
 
 When the live check was run on 2026-12-02, four outlets refused automated requests: Seattle Sports
 Station (403), AP News (403), USA Today (402) and Seahawks Wire (402). They show as *Blocked* until
-publisher sign-in or RSS.app covers them.
+Edge or RSS.app covers them.
+
+**Free outlets that refuse the app** need no account. When an outlet turns down the plain request, or its
+page is built by scripts, the app opens it in Edge in the background, with or without a sign-in. If the
+outlet publishes the full story in its own feed (Seattle Sports does), that text is used directly. If Edge
+is refused too, the outlet shows as *Blocked* and should be checked by hand that day. The app stops asking
+a site after three refusals in a row.
 
 ### Publisher sign-in (paid subscriptions)
 
-Some outlets (The Athletic, Seattle Times, ESPN) show full articles only to subscribers, and some
-block automated requests. To use the team's subscriptions:
+Some outlets (The Athletic, Seattle Times, ESPN) show full articles only to subscribers. To use the team's subscriptions:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\publisher-signin.ps1
 ```
 
 You can also use **Sources → Open sign-in window**. Either way, a separate Edge window opens with a
-tab for each outlet. Sign in normally (including MFA), then close the window. Afterward, any article
+tab for each subscription outlet. Sign in normally (including MFA), then close the window. Afterward, any article
 that hits a paywall, login page or block is retried automatically in that signed-in Edge, in the
 background.
 
@@ -133,7 +146,8 @@ powershell -ExecutionPolicy Bypass -File scripts\collect.ps1 -FeedUrl "https://r
 powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
 ```
 
-- `collect.ps1` runs today's live collection.
+- `collect.ps1` runs today's live collection. For another timeframe, use
+  `.venv\Scripts\python -m app.jobs.run_edition --live --lookback 48`.
 - `collect.ps1 -FeedUrl …` ingests an RSS.app (or any) feed instead.
 - `--export` writes the handoff file after review.
 - `demo.ps1` runs the offline fixture demo (fictional data, no network): import, include remaining articles, then export.

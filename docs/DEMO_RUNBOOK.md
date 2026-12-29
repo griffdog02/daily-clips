@@ -87,11 +87,11 @@ This app does the collecting and review. Summaries and the Word document happen 
 the handoff file."
 
 ### 2. Collect (1 minute) — **Today** page
-- Click **Collect today's coverage**. Point out the live progress ("Checking sources 9 of 17…").
-- When done (about 30 seconds): "It found *N* new articles since the last edition and filtered
+- Leave the timeframe on **24 hours** (since 6 AM yesterday) and click **Collect today's coverage**. Point out the live progress ("Checking sources 9 of 17…").
+- When done (a minute or two): "It found *N* new articles since 6 AM yesterday and filtered
   *M* out automatically." Expect roughly 10–35 depending on the news day and time.
-- Point to the **Sources** strip: a few outlets show as blocked. "They refuse automated requests —
-  that's what publisher sign-in or RSS.app solves. The app says so instead of pretending there
+- Point to the **Sources** strip: a few outlets show as blocked. "They turned the
+  app away, even in Edge, so check those by hand or cover them with RSS.app. The app says so instead of pretending there
   was no news."
 
 ### 3. Review (4 minutes) — **Review articles**

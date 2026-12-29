@@ -16,7 +16,12 @@ from datetime import date, datetime
 from pathlib import Path
 
 from app.db import run_migrations, session_factory
-from app.services.editions import collect_from_fixture, get_edition_by_date, include_remaining
+from app.services.editions import (
+    LOOKBACK_CHOICES,
+    collect_from_fixture,
+    get_edition_by_date,
+    include_remaining,
+)
 from app.services.handoff import export_handoff
 from app.settings import get_config
 
@@ -30,6 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--live", action="store_true", help="Live collection from the configured sources")
     ap.add_argument("--scheduled", action="store_true", help="Scheduled live run (same as --live)")
     ap.add_argument("--feed-url", help="Ingest this RSS URL instead of building the custom bundle (RSS.app mode)")
+    ap.add_argument("--lookback", type=int, choices=LOOKBACK_CHOICES,
+                    help="Timeframe in hours; 24 = since 6 AM the previous day (default: 24, or 72 on Mondays)")
     ap.add_argument("--resume", action="store_true", help="Resume an existing edition (runs are idempotent)")
     ap.add_argument("--export", action="store_true", help="Write Daily Clips Handoff - YYYY-MM-DD.json")
     ap.add_argument("--demo", action="store_true", help="--fixture + include all + --export")
@@ -46,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.live or args.scheduled or args.feed_url:
             from app.services.collection import collect_live
 
-            result = collect_live(session, cfg, run_date)
+            result = collect_live(session, cfg, run_date, lookback_hours=args.lookback)
             e = result.edition
             print(f"Edition {e.run_date} (id {e.id}) [{cfg.rss.mode}]: {result.new_articles} new, "
                   f"{e.included_count} to review, {e.excluded_count} filtered, status {e.status}")

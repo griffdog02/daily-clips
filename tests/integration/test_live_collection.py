@@ -30,6 +30,7 @@ def live(tmp_path: Path, monkeypatch):
     cfg = get_config()
     # Never touch the real signed-in Edge profile from tests: only explicit fake browsers are used.
     cfg.file.app.browser_profile_dir = tmp_path / "browser-profile"
+    cfg.file.collection.browser_fallback = False
     dbmod.run_migrations()
     web = FakeWeb(datetime.now(UTC).replace(tzinfo=None))
     with dbmod.session_factory()() as session:
@@ -38,11 +39,11 @@ def live(tmp_path: Path, monkeypatch):
     get_config.cache_clear()
 
 
-def run(cfg, session, web, browser=None):
+def run(cfg, session, web, browser=None, lookback=None):
     today = datetime.now(cfg.tz).date()
     fetcher = Fetcher(cfg.collection, client=web.client(), min_interval=0)
     return collect_live(session, cfg, today, fetcher=fetcher,
-                        browser_factory=(lambda: browser) if browser else None)
+                        browser_factory=(lambda: browser) if browser else None, lookback_hours=lookback)
 
 
 def by_url(edition):
@@ -86,7 +87,7 @@ def test_custom_bundle_end_to_end_with_signed_in_browser(live):
     checks = {c.source.key: c for c in e.source_checks}
     assert checks["news_a"].status == "ok" and checks["news_a"].items_in_window == 2
     assert checks["league"].items_seen == 2 and checks["league"].items_matched == 1
-    assert checks["blocked"].status == "ok" and "signed-in browser" in checks["blocked"].detail
+    assert checks["blocked"].status == "ok" and "retrieved in Edge" in checks["blocked"].detail
 
     # The custom bundle is a real RSS file and is what the edition was built from.
     bundle = cfg.data_dir / "bundle.xml"
